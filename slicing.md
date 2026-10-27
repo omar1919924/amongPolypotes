@@ -1,7 +1,7 @@
 A1. Node project + Express serving “hello”. Done: localhost:3000 shows text.
 A2. Add Socket.IO; the server logs “client connected”. Done: the log appears when you open the page.
 A3. The client sends “ping”, the server replies “pong”, shown on the page. Done: you see “pong”.
-A4. Run cloudflared. Done: your phone on 4G sees the pong.
+A4. Run ngrok. Done: your phone on 4G sees the pong.
 
 Phase B: Lobby
 
