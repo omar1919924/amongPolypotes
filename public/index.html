@@ -8,8 +8,17 @@
 <body>
   <h1>hello</h1>
   <p id="status">waiting for pong…</p>
+  <p><small>Your ID: <code id="player-id"></code></small></p>
+
+  <form id="join-form">
+    <input id="name" placeholder="Your name" maxlength="20" autocomplete="off" required>
+    <button type="submit">Join</button>
+  </form>
+
+  <h2 id="player-count">Players (0)</h2>
+  <ul id="player-list"></ul>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/client.js"></script>
+  <script type="module" src="/client.js"></script>
 </body>
 </html>
