@@ -1,32 +1,51 @@
-Slice 1: Lobby
+A1. Node project + Express serving “hello”. Done: localhost:3000 shows text.
+A2. Add Socket.IO; the server logs “client connected”. Done: the log appears when you open the page.
+A3. The client sends “ping”, the server replies “pong”, shown on the page. Done: you see “pong”.
+A4. Run cloudflared. Done: your phone on 4G sees the pong.
 
-Players enter a name and join, and the server assigns a playerId (saved in localStorage).
-A host page shows the list of players live, with a “Start” button.
-Done when: 3 phones appear in the host’s list.
+Phase B: Lobby
 
-Slice 2: Roles
+B1. Name input + Join button; the server stores the player in an array. Done: the server logs the name.
+B2. Generate playerId, save it in localStorage, and send it on connect. Done: refreshing keeps the same ID.
+B3. The server broadcasts the player list; the page displays it live. Done: 2 tabs see each other.
+B4. Separate host page with a Start button (no logic yet). Done: the button logs on the server.
 
-On Start, the server randomly picks 1 imposter (more later) and sends each player a private role event.
-The phone shows “Crewmate” or “Imposter”.
-Done when: each phone sees its own role and nobody else’s.
+Phase C: Roles
 
-Slice 3: Badges + kill (the core loop)
+C1. On Start, the server picks 1 random imposter. Done: server log shows who.
+C2. Send a private role event to each player. Done: each tab shows only its own role.
+C3. Game states (lobby / playing); joining is blocked during play. Done: a late joiner is rejected.
 
-Generate one token per player and print the QR codes.
-Add the in-app scanner for the imposter, with a kill {token} event.
-The server checks role, cooldown and alive state, then sends you_died to the victim, whose phone locks on a dead screen.
-Done when: a real scan kills a real player.
+Phase D: Badges
 
-Slice 4: Reconnect
+D1. Generate a unique token per player and send it to their own phone. Done: each phone gets a different token.
+D2. Show that token as a QR code on the phone (temporary, for testing). Done: the QR renders.
+D3. Script that prints a badge page of QR codes. Done: a printable sheet.
 
-Identify players by playerId instead of socket.id, and restore state when they reconnect.
-Fallback: scan your own badge to get your identity back.
+Phase E: Scanner
 
-Slice 5: Win condition
+E1. Open the camera in-app (HTTPS) and show the video. Done: the camera works on your phone.
+E2. Decode a QR and display its text. Done: scanning a badge shows the token.
+E3. Scanner is visible to the imposter only. Done: crewmates don’t see the button.
 
-When all crewmates are dead, the imposter wins.
-Show a game-over screen.
+Phase F: Kill
 
-Slice 6 (after the first playtest): the social part
+F1. The scan sends kill {token}; the server just logs it. Done: the log shows the token.
+F2. The server validates the sender is an imposter and the target is alive. Done: a crewmate’s kill is rejected.
+F3. Mark the victim dead and send you_died. Done: the victim’s phone shows “Dead”.
+F4. Lock the dead screen (survives refresh). Done: refreshing stays dead.
+F5. Kill cooldown (30s). Done: a second scan is rejected until the timer ends.
+F6. Cooldown timer displayed on the imposter’s phone. Done: countdown visible.
 
-Body report, emergency meeting and voting, then tasks.
+Phase G: Reconnect
+
+G1. Map players by playerId, not socket.id. Done: a reconnect keeps role and state.
+G2. Persist the game state to a JSON file. Done: restarting the server restores the game.
+G3. Badge-scan fallback for identity recovery.
+
+Phase H: End of game
+
+H1. Count alive crewmates.
+H2. Trigger game over when none are left.
+H3. Show the win/lose screen on all phones.
+H4. Reset to the lobby.
