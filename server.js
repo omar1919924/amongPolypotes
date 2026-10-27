@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { registerSocketHandlers } from './src/sockets.js';
+import { getHostCode } from './src/host.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -18,4 +19,5 @@ registerSocketHandlers(io);
 
 httpServer.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`Host code: ${getHostCode()}`);
 });

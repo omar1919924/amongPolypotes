@@ -4,11 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>amongPolypotes</title>
+  <style>
+    #role { font-size: 1.6em; font-weight: bold; padding: 0.6em; border-radius: 8px; text-align: center; }
+    #role[data-role="imposter"] { background: #c62828; color: #fff; }
+    #role[data-role="crewmate"] { background: #1565c0; color: #fff; }
+  </style>
 </head>
 <body>
   <h1>hello</h1>
   <p id="status">waiting for pong…</p>
   <p><small>Your ID: <code id="player-id"></code></small></p>
+
+  <p id="role" hidden></p>
 
   <form id="join-form">
     <input id="name" placeholder="Your name" maxlength="20" autocomplete="off" required>

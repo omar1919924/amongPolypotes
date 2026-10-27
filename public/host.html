@@ -7,7 +7,10 @@
 </head>
 <body>
   <h1>Host</h1>
-  <button id="start-btn">Start</button>
+  <form id="start-form">
+    <input id="host-code" placeholder="Host code" inputmode="numeric" autocomplete="off" required>
+    <button id="start-btn" type="submit">Start</button>
+  </form>
   <p id="host-status"></p>
 
   <script src="/socket.io/socket.io.js"></script>

@@ -11,14 +11,15 @@ export function cleanPlayerId(raw) {
 }
 
 // Adds a player, or updates them if this playerId already joined (e.g. after a refresh).
+// With allowRename: false, a returning player keeps their old name.
 // Returns the player, or null if the name is empty.
-export function addPlayer(playerId, socketId, rawName) {
+export function addPlayer(playerId, socketId, rawName, { allowRename = true } = {}) {
   const name = String(rawName ?? '').trim().slice(0, 20);
   if (!name) return null;
 
   const existing = players.find((p) => p.playerId === playerId);
   if (existing) {
-    existing.name = name;
+    if (allowRename) existing.name = name;
     existing.socketId = socketId;
     return existing;
   }
@@ -26,6 +27,10 @@ export function addPlayer(playerId, socketId, rawName) {
   const player = { playerId, socketId, name };
   players.push(player);
   return player;
+}
+
+export function isPlayer(playerId) {
+  return players.some((p) => p.playerId === playerId);
 }
 
 // Returns a copy so callers can't change the list by accident.
