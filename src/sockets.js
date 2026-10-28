@@ -2,6 +2,7 @@ import {
   addPlayer,
   claimBadge,
   cleanPlayerId,
+  exportPlayers,
   findPlayerByToken,
   getHostLobby,
   getPlayer,
@@ -16,6 +17,7 @@ import {
   canJoin,
   canRename,
   cooldownLeftMs,
+  exportGame,
   getGameState,
   getRoleOf,
   isDead,
@@ -23,6 +25,10 @@ import {
   startGame,
   tryKill,
 } from './game.js';
+import { writeSave } from './save.js';
+import { markOffline, markOnline } from './presence.js';
+import { approveRecovery, clearRecoveries, dropRequestsFrom, requestRecovery } from './recovery.js';
+import { getHostGameView } from './hostGame.js';
 
 // Private "room" per player: every connection with this playerId joins it,
 // so a message sent there reaches that player only (even after a refresh).
@@ -35,10 +41,16 @@ export function registerSocketHandlers(io) {
     // The client sends its stored playerId in the connection handshake.
     socket.data.playerId = cleanPlayerId(socket.handshake.auth?.playerId);
     console.log('client connected', socket.id, 'playerId:', socket.data.playerId);
-    if (socket.data.playerId) socket.join(playerRoom(socket.data.playerId));
+    if (socket.data.playerId) {
+      socket.join(playerRoom(socket.data.playerId));
+      markOnline(socket.data.playerId);
+      broadcastHostView(io); // G3: the host sees this player as connected
+    }
 
     // A newly opened page sees the current lobby right away.
     sendPlayerList(socket);
+    // G3: an unknown phone during a game is offered "scan your badge to get back in".
+    socket.emit('game_state', { state: getGameState() });
 
     // G1: a known player (page reload, reconnect) gets their name, badge and role back,
     // without having to join again.
@@ -56,6 +68,9 @@ export function registerSocketHandlers(io) {
     socket.on('game_scan', (text, reply) => handleGameScan(io, socket, text, reply));
     socket.on('host_login', (data, reply) => handleHostLogin(socket, data, reply));
     socket.on('start_game', (data, reply) => handleStartGame(io, socket, data, reply));
+    socket.on('recover_request', (token, reply) => handleRecoverRequest(io, socket, token, reply));
+    socket.on('approve_recovery', (data, reply) => handleApproveRecovery(io, socket, data, reply));
+    socket.on('disconnect', () => handleDisconnect(io, socket));
   });
 }
 
@@ -73,19 +88,31 @@ function playerStateFor(playerId) {
   return { ...player, role, ...(cooldown > 0 && { cooldownLeftMs: cooldown }) };
 }
 
+// G2: called after every change, so a server restart picks up where the game was.
+// A failed write is logged but doesn't stop the game.
+function saveGame() {
+  try {
+    writeSave({ players: exportPlayers(), game: exportGame() });
+  } catch (err) {
+    console.error('Could not save the game:', err.message);
+  }
+}
+
 // `target` is one socket, or `io` to send to everyone.
 function sendPlayerList(target) {
   target.emit('player_list', getPublicPlayerList());
 }
 
-// To every logged-in host page.
-function broadcastHostLobby(io) {
-  io.to(HOSTS_ROOM).emit('host_lobby', getHostLobby());
+// What the host page shows: the lobby tabs, and during a game the
+// connected / dead / disconnected tabs (host_game is null in the lobby).
+// `target` is one host socket (right after it logs in), or `io` for every logged-in host page.
+function sendHostView(target) {
+  target.emit('host_lobby', getHostLobby());
+  target.emit('host_game', getHostGameView());
 }
 
-// To one host page (right after it logs in).
-function sendHostLobby(socket) {
-  socket.emit('host_lobby', getHostLobby());
+function broadcastHostView(io) {
+  sendHostView(io.to(HOSTS_ROOM));
 }
 
 // Each player gets only their own role. Players who didn't scan a badge sit this game out.
@@ -120,10 +147,11 @@ function handleJoin(io, socket, name, reply) {
   }
 
   console.log(`player joined: ${player.name} [${player.playerId}] (${getPlayers().length} total)`);
+  saveGame();
   // badgeNumber is null until the player scans a badge; role is null in the lobby.
   respond({ ok: true, ...playerStateFor(playerId) });
   sendPlayerList(io);
-  broadcastHostLobby(io);
+  broadcastHostView(io);
 }
 
 // The player scanned a QR code to claim their badge.
@@ -139,9 +167,12 @@ function handleClaimBadge(io, socket, token, reply) {
     return respond({ ok: false, error });
   }
 
-  if (!already) console.log(`${player.name} claimed badge #${badge.number} -> ready`);
+  if (!already) {
+    console.log(`${player.name} claimed badge #${badge.number} -> ready`);
+    saveGame();
+  }
   respond({ ok: true, badgeNumber: badge.number });
-  broadcastHostLobby(io);
+  broadcastHostView(io);
 }
 
 // A player scanned a QR code during the game. The server decides what it means,
@@ -160,7 +191,9 @@ function handleGameScan(io, socket, text, reply) {
   }
 
   console.log(`KILL: [${scannerId}] killed ${target.name} (badge #${target.badgeNumber})`);
+  saveGame();
   io.to(playerRoom(target.playerId)).emit('you_died');
+  broadcastHostView(io); // G3: the victim moves to the host's Dead tab
   respond({ ok: true, message: `You killed ${target.name}`, cooldownLeftMs: KILL_COOLDOWN_MS });
 }
 
@@ -173,7 +206,7 @@ function handleHostLogin(socket, data, reply) {
   socket.join(HOSTS_ROOM);
   console.log('host logged in', socket.id);
   respond({ ok: true });
-  sendHostLobby(socket);
+  sendHostView(socket);
 }
 
 function handleStartGame(io, socket, data, reply) {
@@ -197,7 +230,48 @@ function handleStartGame(io, socket, data, reply) {
     `Game started with ${readyPlayers.length} players (${sittingOut} sitting out). ` +
       `Imposter: ${result.imposter.name} [${result.imposter.playerId}]`,
   );
+  clearRecoveries();
+  saveGame();
   sendRoles(io);
+  io.emit('game_state', { state: getGameState() });
+  broadcastHostView(io); // the host page switches to the in-game tabs
   // Don't send the imposter's name back: the host may be playing too.
   respond({ ok: true, playerCount: readyPlayers.length, sittingOut });
+}
+
+// G3: a phone that lost its identity scanned a badge to get back into the game.
+// It only gets the identity once the host accepts (handleApproveRecovery).
+function handleRecoverRequest(io, socket, token, reply) {
+  const respond = replier(reply);
+  const result = requestRecovery(token, socket.id);
+  if (!result.ok) {
+    console.log(`recovery refused (${result.error}) for socket ${socket.id}`);
+    return respond(result);
+  }
+  console.log(`recovery requested for ${result.player.name} (badge #${result.player.badgeNumber}) by socket ${socket.id}`);
+  respond({ ok: true, message: `Badge #${result.player.badgeNumber}: waiting for the host to accept…` });
+  broadcastHostView(io); // the Accept button appears on the host page
+}
+
+// G3: the host pressed Accept next to a disconnected player.
+function handleApproveRecovery(io, socket, data, reply) {
+  const respond = replier(reply);
+  if (!isValidHostCode(data?.code)) return respond({ ok: false, error: 'Wrong host code' });
+
+  const result = approveRecovery(data?.badgeNumber);
+  broadcastHostView(io);
+  if (!result.ok) {
+    console.log(`recovery approval refused (${result.error})`);
+    return respond(result);
+  }
+  console.log(`recovery accepted: ${result.player.name} (badge #${result.player.badgeNumber})`);
+  // Only the phone that asked gets the playerId; it saves it and reloads (then G1 does the rest).
+  io.to(result.socketId).emit('recovered', { playerId: result.player.playerId });
+  respond({ ok: true, message: `${result.player.name} is back in the game` });
+}
+
+function handleDisconnect(io, socket) {
+  if (socket.data.playerId) markOffline(socket.data.playerId);
+  dropRequestsFrom(socket.id);
+  broadcastHostView(io); // the host sees this player as disconnected
 }

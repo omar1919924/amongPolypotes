@@ -10,6 +10,9 @@
     .tabs button[aria-selected="true"] { background: #1565c0; color: #fff; border-color: #1565c0; }
     .player-list { min-height: 3em; padding-left: 1.2em; }
     .empty { color: #777; font-style: italic; list-style: none; margin-left: -1.2em; }
+    .player-list li { margin: 0.4em 0; }
+    .request { color: #e65100; font-size: 0.9em; }
+    .player-list button { padding: 0.4em 0.9em; font-size: 1em; }
     #start-btn { width: 100%; padding: 0.9em; font-size: 1.1em; margin-top: 1em; }
   </style>
 </head>
@@ -23,18 +26,39 @@
   <p id="host-status"></p>
 
   <section id="host-panel" hidden>
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="waiting" aria-selected="true">
-        Waiting for scan (<span id="count-waiting">0</span>)
-      </button>
-      <button type="button" role="tab" data-tab="ready" aria-selected="false">
-        Ready (<span id="count-ready">0</span>)
-      </button>
-    </div>
-    <ul id="list-waiting" class="player-list" data-panel="waiting"></ul>
-    <ul id="list-ready" class="player-list" data-panel="ready" hidden></ul>
+    <!-- Before the game: badge check-in -->
+    <div id="lobby-view">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="waiting" aria-selected="true">
+          Waiting for scan (<span id="count-waiting">0</span>)
+        </button>
+        <button type="button" role="tab" data-tab="ready" aria-selected="false">
+          Ready (<span id="count-ready">0</span>)
+        </button>
+      </div>
+      <ul id="list-waiting" class="player-list" data-panel="waiting"></ul>
+      <ul id="list-ready" class="player-list" data-panel="ready" hidden></ul>
 
-    <button id="start-btn" type="button">Start game</button>
+      <button id="start-btn" type="button">Start game</button>
+    </div>
+
+    <!-- During the game -->
+    <div id="game-view" hidden>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="connected" aria-selected="true">
+          Connected (<span id="count-connected">0</span>)
+        </button>
+        <button type="button" role="tab" data-tab="dead" aria-selected="false">
+          Dead (<span id="count-dead">0</span>)
+        </button>
+        <button type="button" role="tab" data-tab="disconnected" aria-selected="false">
+          Disconnected (<span id="count-disconnected">0</span>)
+        </button>
+      </div>
+      <ul id="list-connected" class="player-list" data-panel="connected"></ul>
+      <ul id="list-dead" class="player-list" data-panel="dead" hidden></ul>
+      <ul id="list-disconnected" class="player-list" data-panel="disconnected" hidden></ul>
+    </div>
   </section>
 
   <script src="/socket.io/socket.io.js"></script>

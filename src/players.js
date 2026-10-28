@@ -85,6 +85,25 @@ export function getReadyPlayers() {
   return players.filter(isReady);
 }
 
+// G2: what goes in the save file. socketId is left out: it means nothing after a restart.
+export function exportPlayers() {
+  return players.map(({ playerId, name, badgeNumber, token }) => ({ playerId, name, badgeNumber, token }));
+}
+
+// G2: put back the players from the save file.
+export function importPlayers(list) {
+  players.length = 0;
+  for (const p of list ?? []) {
+    players.push({
+      playerId: p.playerId,
+      socketId: null,
+      name: p.name,
+      badgeNumber: p.badgeNumber ?? null,
+      token: p.token ?? null,
+    });
+  }
+}
+
 // What everyone is allowed to see: names only. playerIds stay private,
 // otherwise someone could copy another player's ID and pretend to be them.
 export function getPublicPlayerList() {

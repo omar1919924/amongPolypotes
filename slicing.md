@@ -41,7 +41,7 @@ Phase G: Reconnect
 
 G1. Map players by playerId, not socket.id. Done: a reconnect keeps role and state.
 G2. Persist the game state to a JSON file. Done: restarting the server restores the game.
-G3. Badge-scan fallback for identity recovery.
+G3. Badge-scan fallback for identity recovery: a phone that lost its ID scans its badge, the host accepts it from a "Disconnected" tab (host in-game tabs: Connected / Dead / Disconnected). Done: mid-game, on a fresh browser, scanning your badge and the host pressing Accept brings back your name and role.
 
 Phase H: End of game
 

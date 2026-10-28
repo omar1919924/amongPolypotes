@@ -1,6 +1,9 @@
 // Host page: log in with the host code, watch who is waiting / ready, and start the game.
+// During the game: who is connected / dead / disconnected, and accept badge-scan recoveries (G3).
 
-import { initTabs, renderHostLobby } from './hostLobby.js';
+import { initTabs } from './hostTabs.js';
+import { renderHostLobby } from './hostLobby.js';
+import { renderHostGame } from './hostGame.js';
 
 const CODE_KEY = 'hostCode';
 
@@ -18,8 +21,26 @@ try {
   codeInput.value = localStorage.getItem(CODE_KEY) ?? '';
 } catch {}
 
-initTabs();
+const lobbyView = document.getElementById('lobby-view');
+const gameView = document.getElementById('game-view');
+
+initTabs(lobbyView);
+initTabs(gameView);
 socket.on('host_lobby', renderHostLobby);
+
+// null in the lobby; during a game { connected, dead, disconnected }.
+socket.on('host_game', (game) => {
+  lobbyView.hidden = Boolean(game);
+  gameView.hidden = !game;
+  if (game) renderHostGame(game, acceptRecovery);
+});
+
+function acceptRecovery(badgeNumber) {
+  statusEl.textContent = `Accepting badge #${badgeNumber}…`;
+  socket.emit('approve_recovery', { code: hostCode, badgeNumber }, (res) => {
+    statusEl.textContent = res.ok ? res.message : `Refused: ${res.error}`;
+  });
+}
 
 function login(code) {
   socket.emit('host_login', { code }, (res) => {

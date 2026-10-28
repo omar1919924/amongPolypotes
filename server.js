@@ -6,6 +6,9 @@ import { Server } from 'socket.io';
 import { registerSocketHandlers } from './src/sockets.js';
 import { getHostCode } from './src/host.js';
 import { loadBadges } from './src/badges.js';
+import { loadSave, SAVE_FILE } from './src/save.js';
+import { importPlayers } from './src/players.js';
+import { importGame } from './src/game.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -20,6 +23,13 @@ app.use('/vendor', express.static(path.join(__dirname, 'node_modules', 'jsqr', '
 
 const badgePool = loadBadges();
 
+// G2: pick up the game where it was before the restart.
+const save = loadSave();
+if (save) {
+  importPlayers(save.players);
+  importGame(save.game);
+}
+
 registerSocketHandlers(io);
 
 httpServer.listen(PORT, () => {
@@ -27,5 +37,10 @@ httpServer.listen(PORT, () => {
   console.log(`Host code: ${getHostCode()}`);
   console.log(
     `Badges: ${badgePool.badges.length} ${badgePool.created ? 'created in' : 'loaded from'} ${badgePool.file}`,
+  );
+  console.log(
+    save
+      ? `Game restored from ${SAVE_FILE} (${save.game?.state ?? 'lobby'}, ${save.players?.length ?? 0} players)`
+      : 'No saved game, starting fresh',
   );
 });

@@ -13,6 +13,9 @@
     #badge[data-ready="yes"] { background: #e8f5e9; }
     #badge-msg { font-size: 1.2em; font-weight: bold; }
     #badge-error { color: #c62828; }
+    #recover { text-align: center; padding: 0.6em; border-radius: 8px; background: #fff3e0; }
+    #recover-btn { padding: 0.7em 1em; font-size: 1em; }
+    #recover-msg { font-weight: bold; }
     #scanner { text-align: center; }
     #scan-video { width: 100%; max-width: 480px; border-radius: 8px; background: #000; }
     #scan-msg { color: #555; }
@@ -41,6 +44,12 @@
     <p id="badge-msg"></p>
     <p id="badge-error"></p>
   </div>
+
+  <section id="recover" hidden>
+    <p>A game is in progress. Already playing but your phone lost the game?</p>
+    <button id="recover-btn" type="button">Scan my badge to get back in</button>
+    <p id="recover-msg"></p>
+  </section>
 
   <section id="scanner" hidden>
     <p id="cooldown" hidden></p>

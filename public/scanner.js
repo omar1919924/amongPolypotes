@@ -32,7 +32,7 @@ export function setScannerVisible(visible) {
   sectionEl.hidden = !visible;
 }
 
-async function openScanner() {
+export async function openScanner() {
   msgEl.textContent = 'Opening camera…';
   openBtn.disabled = true;
   try {

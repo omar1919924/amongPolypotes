@@ -18,6 +18,16 @@ export function getPlayerId() {
   return id;
 }
 
+// G3: the host accepted a badge-scan recovery; from now on this phone is that player.
+export function setPlayerId(id) {
+  try {
+    localStorage.setItem(KEY, id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // crypto.randomUUID only exists on HTTPS or localhost, so fall back on plain http (e.g. LAN IP).
 function newId() {
   if (crypto.randomUUID) return crypto.randomUUID();

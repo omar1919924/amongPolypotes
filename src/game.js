@@ -67,6 +67,11 @@ export function getImposterId() {
   return imposterPlayerId;
 }
 
+// In the current game (alive or dead).
+export function isParticipant(playerId) {
+  return participants.has(playerId);
+}
+
 export function isAlive(playerId) {
   return participants.has(playerId) && !dead.has(playerId);
 }
@@ -104,6 +109,26 @@ export function tryKill(scannerId, target, now = Date.now()) {
   dead.add(target.playerId);
   lastKillAt = now;
   return { ok: true };
+}
+
+// G2: what goes in the save file (Sets become arrays for JSON).
+export function exportGame() {
+  return {
+    state,
+    imposterPlayerId,
+    participants: [...participants],
+    dead: [...dead],
+    lastKillAt, // a clock time, so the cooldown keeps running through a restart
+  };
+}
+
+// G2: put back the game from the save file.
+export function importGame(data) {
+  state = data?.state === 'playing' ? 'playing' : 'lobby';
+  imposterPlayerId = data?.imposterPlayerId ?? null;
+  participants = new Set(data?.participants ?? []);
+  dead = new Set(data?.dead ?? []);
+  lastKillAt = data?.lastKillAt ?? null;
 }
 
 // 'imposter' or 'crewmate' for someone in the current game, otherwise null.

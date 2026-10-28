@@ -1,8 +1,9 @@
-import { getPlayerId } from './identity.js';
+import { getPlayerId, setPlayerId } from './identity.js';
+import { initRecover, setRecoverVisible, showRecoverMessage } from './recover.js';
 import { renderPlayerList } from './playerList.js';
 import { showRole } from './role.js';
 import { showBadgeError, showBadgeStatus } from './badge.js';
-import { initScanner, setScannerVisible } from './scanner.js';
+import { initScanner, openScanner, setScannerVisible } from './scanner.js';
 import { showDead } from './death.js';
 import { initJoinForm, showJoined } from './join.js';
 import { startCooldown, stopCooldown } from './cooldown.js';
@@ -17,10 +18,12 @@ const statusEl = document.getElementById('status');
 const scanResultEl = document.getElementById('scan-result');
 document.getElementById('player-id').textContent = playerId;
 
-// What a scan means: 'checkin' (lobby: claim my badge) or 'game' (during a game).
+// What a scan means: 'checkin' (lobby: claim my badge), 'game' (during a game),
+// or 'recover' (G3: this phone lost its ID; scan my badge to get back in).
 let scanMode = 'checkin';
-let myName = '';
+let myName = ''; // stays '' until the server knows this phone as a player
 let dead = false;
+let gameState = 'lobby';
 
 socket.on('connect', () => socket.emit('ping'));
 socket.on('pong', () => console.log('pong')); // connection check (A3), kept out of the page
@@ -33,6 +36,7 @@ socket.on('player_list', renderPlayerList);
 // { name, badgeNumber, role, cooldownLeftMs? } — role is null in the lobby.
 function applyPlayerState({ name, badgeNumber, role, cooldownLeftMs }) {
   myName = name;
+  setRecoverVisible(false);
   statusEl.textContent = `Joined as ${name}`;
   showBadgeStatus(badgeNumber);
   if (role) {
@@ -78,11 +82,46 @@ initJoinForm((name) => {
   });
 });
 
+// --- Getting back in (G3) --------------------------------------------------
+
+// Sent on connect and when the game starts. A phone the server doesn't know
+// (its ID was lost) is offered to scan its badge during a game.
+socket.on('game_state', ({ state }) => {
+  gameState = state;
+  setRecoverVisible(gameState === 'playing' && !myName);
+});
+
+initRecover(() => {
+  scanMode = 'recover';
+  showRecoverMessage('');
+  setScannerVisible(true);
+  openScanner();
+});
+
+function onRecoverScan(token) {
+  showRecoverMessage('Checking badge…');
+  socket.emit('recover_request', token, (res) => {
+    showRecoverMessage(res.ok ? res.message : `❌ ${res.error}`);
+    if (res.ok) setScannerVisible(false);
+  });
+}
+
+// The host accepted: this phone becomes that player. Reloading reconnects with the
+// new ID, and the server sends everything back (welcome_back).
+socket.on('recovered', ({ playerId }) => {
+  if (!setPlayerId(playerId)) {
+    showRecoverMessage('This browser blocks saving data (private mode?). Try a normal tab.');
+    return;
+  }
+  location.reload();
+});
+
 // --- Scanning --------------------------------------------------------------
 
 initScanner({
   onScan: (text) => {
     if (scanMode === 'game') return onGameScan(text);
+    if (scanMode === 'recover') return onRecoverScan(text);
     return onCheckinScan(text);
   },
 });
