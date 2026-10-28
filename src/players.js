@@ -1,5 +1,7 @@
 // Player state. No sockets or logging here, so it can be tested with plain node.
 
+import { getBadges, nextFreeBadge } from './badges.js';
+
 const players = [];
 
 // Returns a safe playerId string, or null if what the client sent is unusable.
@@ -11,22 +13,26 @@ export function cleanPlayerId(raw) {
 }
 
 // Adds a player, or updates them if this playerId already joined (e.g. after a refresh).
+// A new player gets the next free printed badge; a returning player keeps theirs.
 // With allowRename: false, a returning player keeps their old name.
-// Returns the player, or null if the name is empty.
+// Returns { player } or { error }.
 export function addPlayer(playerId, socketId, rawName, { allowRename = true } = {}) {
   const name = String(rawName ?? '').trim().slice(0, 20);
-  if (!name) return null;
+  if (!name) return { error: 'Please enter a name' };
 
   const existing = players.find((p) => p.playerId === playerId);
   if (existing) {
     if (allowRename) existing.name = name;
     existing.socketId = socketId;
-    return existing;
+    return { player: existing };
   }
 
-  const player = { playerId, socketId, name };
+  const badge = nextFreeBadge(new Set(players.map((p) => p.badgeNumber)));
+  if (!badge) return { error: `All ${getBadges().length} badges are taken` };
+
+  const player = { playerId, socketId, name, badgeNumber: badge.number, token: badge.token };
   players.push(player);
-  return player;
+  return { player };
 }
 
 export function isPlayer(playerId) {

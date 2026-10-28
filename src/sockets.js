@@ -1,6 +1,7 @@
 import { addPlayer, cleanPlayerId, getPlayers, getPublicPlayerList, isPlayer } from './players.js';
 import { isValidHostCode } from './host.js';
 import { canJoin, canRename, getRoleOf, startGame } from './game.js';
+import { makeQrSvg } from './qr.js';
 
 // Private "room" per player: every connection with this playerId joins it,
 // so a message sent there reaches that player only (even after a refresh).
@@ -40,7 +41,7 @@ function handlePing(socket) {
 }
 
 // `reply` is the Socket.IO acknowledgement callback: the page learns if the join worked.
-function handleJoin(io, socket, name, reply) {
+async function handleJoin(io, socket, name, reply) {
   const respond = typeof reply === 'function' ? reply : () => {};
   const { playerId } = socket.data;
 
@@ -52,12 +53,25 @@ function handleJoin(io, socket, name, reply) {
     return respond(check);
   }
 
-  const player = addPlayer(playerId, socket.id, name, { allowRename: canRename() });
-  if (!player) return respond({ ok: false, error: 'Please enter a name' });
+  const { player, error } = addPlayer(playerId, socket.id, name, { allowRename: canRename() });
+  if (error) {
+    console.log(`join rejected (${error}) for [${playerId}]`);
+    return respond({ ok: false, error });
+  }
 
-  console.log(`player joined: ${player.name} [${player.playerId}] (${getPlayers().length} total)`);
-  respond({ ok: true, name: player.name });
+  console.log(
+    `player joined: ${player.name} [${player.playerId}] badge #${player.badgeNumber} (${getPlayers().length} total)`,
+  );
   sendPlayerList(io);
+
+  // The token (and its QR) goes only to its owner, never in the public list.
+  let qrSvg = null;
+  try {
+    qrSvg = await makeQrSvg(player.token);
+  } catch (err) {
+    console.log('QR generation failed:', err.message);
+  }
+  respond({ ok: true, name: player.name, badgeNumber: player.badgeNumber, token: player.token, qrSvg });
 }
 
 // `reply` is the Socket.IO acknowledgement callback: the host page gets the result back.

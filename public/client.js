@@ -1,6 +1,7 @@
 import { getPlayerId } from './identity.js';
 import { renderPlayerList } from './playerList.js';
 import { showRole } from './role.js';
+import { showBadge } from './badge.js';
 
 const playerId = getPlayerId();
 
@@ -35,6 +36,7 @@ joinForm.addEventListener('submit', (e) => {
     if (res.ok) {
       joinForm.hidden = true;
       statusEl.textContent = `Joined as ${res.name}`;
+      showBadge(res);
     } else {
       statusEl.textContent = res.error;
     }

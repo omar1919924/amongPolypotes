@@ -8,6 +8,10 @@
     #role { font-size: 1.6em; font-weight: bold; padding: 0.6em; border-radius: 8px; text-align: center; }
     #role[data-role="imposter"] { background: #c62828; color: #fff; }
     #role[data-role="crewmate"] { background: #1565c0; color: #fff; }
+    #badge { text-align: center; }
+    .badge-take { font-size: 1.4em; }
+    #badge-number { font-size: 2em; }
+    #badge-qr svg { width: min(70vw, 260px); height: auto; background: #fff; }
   </style>
 </head>
 <body>
@@ -16,6 +20,11 @@
   <p><small>Your ID: <code id="player-id"></code></small></p>
 
   <p id="role" hidden></p>
+  <div id="badge" hidden>
+    <p class="badge-take">Your badge: <strong id="badge-number"></strong><br><small>Ask the host for it</small></p>
+    <div id="badge-qr"></div>
+    <p><small>Token: <code id="badge-token"></code></small></p>
+  </div>
 
   <form id="join-form">
     <input id="name" placeholder="Your name" maxlength="20" autocomplete="off" required>
