@@ -38,7 +38,7 @@ export function getBadges() {
   return badges;
 }
 
-// The lowest-numbered badge not in `usedNumbers` (a Set), or null if all are taken.
-export function nextFreeBadge(usedNumbers) {
-  return getBadges().find((b) => !usedNumbers.has(b.number)) ?? null;
+// The badge with this token (what its QR code contains), or null if it's not one of ours.
+export function findBadgeByToken(token) {
+  return getBadges().find((b) => b.token === token) ?? null;
 }

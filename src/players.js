@@ -1,7 +1,9 @@
 // Player state. No sockets or logging here, so it can be tested with plain node.
 
-import { getBadges, nextFreeBadge } from './badges.js';
+import { findBadgeByToken } from './badges.js';
 
+// Each player: { playerId, socketId, name, badgeNumber, token }.
+// badgeNumber/token stay null until the player scans a badge ("ready").
 const players = [];
 
 // Returns a safe playerId string, or null if what the client sent is unusable.
@@ -13,7 +15,6 @@ export function cleanPlayerId(raw) {
 }
 
 // Adds a player, or updates them if this playerId already joined (e.g. after a refresh).
-// A new player gets the next free printed badge; a returning player keeps theirs.
 // With allowRename: false, a returning player keeps their old name.
 // Returns { player } or { error }.
 export function addPlayer(playerId, socketId, rawName, { allowRename = true } = {}) {
@@ -27,12 +28,48 @@ export function addPlayer(playerId, socketId, rawName, { allowRename = true } = 
     return { player: existing };
   }
 
-  const badge = nextFreeBadge(new Set(players.map((p) => p.badgeNumber)));
-  if (!badge) return { error: `All ${getBadges().length} badges are taken` };
-
-  const player = { playerId, socketId, name, badgeNumber: badge.number, token: badge.token };
+  const player = { playerId, socketId, name, badgeNumber: null, token: null };
   players.push(player);
   return { player };
+}
+
+// The player scanned a badge: the first badge they scan becomes theirs, for good.
+// Returns { player, badge, already } or { error }.
+export function claimBadge(playerId, rawToken) {
+  const player = players.find((p) => p.playerId === playerId);
+  if (!player) return { error: 'Join with your name first' };
+
+  const badge = findBadgeByToken(typeof rawToken === 'string' ? rawToken.trim() : '');
+  if (!badge) return { error: 'This QR code is not a game badge' };
+
+  if (player.token) {
+    if (player.token === badge.token) return { player, badge, already: true };
+    return { error: `You already have badge #${player.badgeNumber}` };
+  }
+
+  if (players.some((p) => p.token === badge.token)) {
+    return { error: `Badge #${badge.number} already belongs to someone else` };
+  }
+
+  player.badgeNumber = badge.number;
+  player.token = badge.token;
+  return { player, badge, already: false };
+}
+
+// The player wearing the badge with this token, or null.
+export function findPlayerByToken(token) {
+  if (typeof token !== 'string' || !token) return null;
+  return players.find((p) => p.token === token) ?? null;
+}
+
+export function isReady(player) {
+  return player.token !== null;
+}
+
+// A copy of this player's own info, or null if unknown. (Copy: callers can't change the state.)
+export function getPlayer(playerId) {
+  const p = players.find((pl) => pl.playerId === playerId);
+  return p ? { name: p.name, badgeNumber: p.badgeNumber } : null;
 }
 
 export function isPlayer(playerId) {
@@ -44,8 +81,23 @@ export function getPlayers() {
   return [...players];
 }
 
+export function getReadyPlayers() {
+  return players.filter(isReady);
+}
+
 // What everyone is allowed to see: names only. playerIds stay private,
 // otherwise someone could copy another player's ID and pretend to be them.
 export function getPublicPlayerList() {
   return players.map((p) => ({ name: p.name }));
+}
+
+// What the host sees: who still has to scan a badge, and who is ready.
+export function getHostLobby() {
+  return {
+    waiting: players.filter((p) => !isReady(p)).map((p) => ({ name: p.name })),
+    ready: players
+      .filter(isReady)
+      .sort((a, b) => a.badgeNumber - b.badgeNumber)
+      .map((p) => ({ name: p.name, badgeNumber: p.badgeNumber })),
+  };
 }

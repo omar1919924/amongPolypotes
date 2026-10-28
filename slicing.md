@@ -26,13 +26,13 @@ Phase E: Scanner
 
 E1. Open the camera in-app (HTTPS) and show the video. Done: the camera works on your phone.
 E2. Decode a QR and display its text. Done: scanning a badge shows the token.
-E3. Scanner is visible to the imposter only. Done: crewmates don’t see the button.
+E3. Scanner is visible to every player in the game (imposter: scans badges to kill; crewmates: scan mission QR codes); spectators don’t see it. Done: imposter and crewmates both see the button, spectators don’t.
 
 Phase F: Kill
 
 F1. The scan sends kill {token}; the server just logs it. Done: the log shows the token.
-F2. The server validates the sender is an imposter and the target is alive. Done: a crewmate’s kill is rejected.
-F3. Mark the victim dead and send you_died. Done: the victim’s phone shows “Dead”.
+F2. The server validates the sender is an imposter and the target is a living player in the game; a QR code that isn’t a player in the game shows “QR code not recognized” to the imposter. Done: a crewmate’s kill is rejected, and scanning a random QR shows the message.
+F3. Mark the victim dead and send you_died; the imposter gets a kill confirmation. Done: the victim’s phone shows “You are killed” and the imposter’s phone confirms the kill.
 F4. Lock the dead screen (survives refresh). Done: refreshing stays dead.
 F5. Kill cooldown (30s). Done: a second scan is rejected until the timer ends.
 F6. Cooldown timer displayed on the imposter’s phone. Done: countdown visible.

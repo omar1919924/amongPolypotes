@@ -1,16 +1,22 @@
-// Shows which printed badge this player should take (#1, #2, …),
-// plus its QR code (temporary, for testing — the real badge is printed).
+// Badge check-in status on the player's page: "scan a badge" until they do, then "ready".
 
 const badgeEl = document.getElementById('badge');
-const numberEl = document.getElementById('badge-number');
-const qrEl = document.getElementById('badge-qr');
-const tokenEl = document.getElementById('badge-token');
+const msgEl = document.getElementById('badge-msg');
+const errorEl = document.getElementById('badge-error');
 
-export function showBadge({ badgeNumber, token, qrSvg }) {
-  if (!badgeNumber) return;
-  numberEl.textContent = `#${badgeNumber}`;
-  tokenEl.textContent = token ?? '';
-  // qrSvg is made by our own server from a hex token, so inserting it as markup is safe.
-  qrEl.innerHTML = qrSvg ?? '';
+// badgeNumber: null = not scanned yet, a number = this player's badge.
+export function showBadgeStatus(badgeNumber) {
   badgeEl.hidden = false;
+  errorEl.textContent = '';
+  if (badgeNumber) {
+    badgeEl.dataset.ready = 'yes';
+    msgEl.textContent = `Badge #${badgeNumber} is yours. You're ready ✅`;
+  } else {
+    badgeEl.dataset.ready = 'no';
+    msgEl.textContent = 'Get a badge from the host, then scan it with the camera';
+  }
+}
+
+export function showBadgeError(message) {
+  errorEl.textContent = message;
 }

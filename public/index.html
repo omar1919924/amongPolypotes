@@ -8,33 +8,60 @@
     #role { font-size: 1.6em; font-weight: bold; padding: 0.6em; border-radius: 8px; text-align: center; }
     #role[data-role="imposter"] { background: #c62828; color: #fff; }
     #role[data-role="crewmate"] { background: #1565c0; color: #fff; }
-    #badge { text-align: center; }
-    .badge-take { font-size: 1.4em; }
-    #badge-number { font-size: 2em; }
-    #badge-qr svg { width: min(70vw, 260px); height: auto; background: #fff; }
+    #role[data-role="spectator"] { background: #616161; color: #fff; font-size: 1.1em; }
+    #badge { text-align: center; padding: 0.6em; border-radius: 8px; background: #fff3e0; }
+    #badge[data-ready="yes"] { background: #e8f5e9; }
+    #badge-msg { font-size: 1.2em; font-weight: bold; }
+    #badge-error { color: #c62828; }
+    #scanner { text-align: center; }
+    #scan-video { width: 100%; max-width: 480px; border-radius: 8px; background: #000; }
+    #scan-msg { color: #555; }
+    #cooldown { font-size: 1.3em; font-weight: bold; font-variant-numeric: tabular-nums; color: #e65100; }
+    #cooldown[data-ready="yes"] { color: #2e7d32; }
+    #scan-result { font-size: 1.2em; font-weight: bold; }
+    #scan-result[data-ok="yes"] { color: #2e7d32; }
+    #scan-result[data-ok="no"] { color: #c62828; }
+    /* Full-screen and on top of everything: a dead player can't use the rest of the page. */
+    #dead { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; text-align: center;
+            font-size: 2.2em; font-weight: bold; background: #212121; color: #fff; }
+    #dead[hidden] { display: none; }
+    #dead small { font-size: 0.45em; font-weight: normal; margin-top: 1em; opacity: 0.8; }
   </style>
 </head>
 <body>
   <h1>hello</h1>
-  <p id="status">waiting for pong…</p>
+  <p id="status">Enter your name to join</p>
   <p><small>Your ID: <code id="player-id"></code></small></p>
 
   <p id="role" hidden></p>
+  <div id="dead" hidden>☠️<br>You are killed<small>Stay quiet until the end of the game</small></div>
+
   <div id="badge" hidden>
-    <p class="badge-take">Your badge: <strong id="badge-number"></strong><br><small>Ask the host for it</small></p>
-    <div id="badge-qr"></div>
-    <p><small>Token: <code id="badge-token"></code></small></p>
+    <p id="badge-msg"></p>
+    <p id="badge-error"></p>
   </div>
+
+  <section id="scanner" hidden>
+    <p id="cooldown" hidden></p>
+    <button id="scan-open" type="button">Open camera</button>
+    <button id="scan-close" type="button" hidden>Close camera</button>
+    <p id="scan-msg"></p>
+    <!-- playsinline + muted: needed for the video to play inside the page on iPhone -->
+    <video id="scan-video" playsinline muted hidden></video>
+    <p id="scan-result"></p>
+  </section>
 
   <form id="join-form">
     <input id="name" placeholder="Your name" maxlength="20" autocomplete="off" required>
-    <button type="submit">Join</button>
+    <button id="join-btn" type="submit">Join</button>
   </form>
 
   <h2 id="player-count">Players (0)</h2>
   <ul id="player-list"></ul>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/vendor/jsQR.js"></script>
   <script type="module" src="/client.js"></script>
 </body>
 </html>

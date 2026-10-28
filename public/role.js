@@ -5,6 +5,7 @@ const roleEl = document.getElementById('role');
 const LABELS = {
   imposter: 'You are the IMPOSTER',
   crewmate: 'You are a CREWMATE',
+  spectator: "You're not in this game (no badge scanned). Wait for the next one.",
 };
 
 export function showRole({ role }) {

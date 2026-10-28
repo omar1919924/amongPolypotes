@@ -15,6 +15,8 @@ const PORT = process.env.PORT || 3000;
 
 // `extensions` lets /host serve public/host.html.
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+// Browser libraries from node_modules (e.g. /vendor/jsQR.js for reading QR codes).
+app.use('/vendor', express.static(path.join(__dirname, 'node_modules', 'jsqr', 'dist')));
 
 const badgePool = loadBadges();
 

@@ -4,14 +4,38 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>amongPolypotes — Host</title>
+  <style>
+    .tabs { display: flex; gap: 0.4em; margin: 1em 0 0.5em; }
+    .tabs button { flex: 1; padding: 0.7em; font-size: 1em; border: 1px solid #999; background: #f2f2f2; border-radius: 6px; }
+    .tabs button[aria-selected="true"] { background: #1565c0; color: #fff; border-color: #1565c0; }
+    .player-list { min-height: 3em; padding-left: 1.2em; }
+    .empty { color: #777; font-style: italic; list-style: none; margin-left: -1.2em; }
+    #start-btn { width: 100%; padding: 0.9em; font-size: 1.1em; margin-top: 1em; }
+  </style>
 </head>
 <body>
   <h1>Host</h1>
-  <form id="start-form">
-    <input id="host-code" placeholder="Host code" inputmode="numeric" autocomplete="off" required>
-    <button id="start-btn" type="submit">Start</button>
+
+  <form id="login-form">
+    <input id="host-code" placeholder="Host code" autocomplete="off" required>
+    <button type="submit">Enter</button>
   </form>
   <p id="host-status"></p>
+
+  <section id="host-panel" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="waiting" aria-selected="true">
+        Waiting for scan (<span id="count-waiting">0</span>)
+      </button>
+      <button type="button" role="tab" data-tab="ready" aria-selected="false">
+        Ready (<span id="count-ready">0</span>)
+      </button>
+    </div>
+    <ul id="list-waiting" class="player-list" data-panel="waiting"></ul>
+    <ul id="list-ready" class="player-list" data-panel="ready" hidden></ul>
+
+    <button id="start-btn" type="button">Start game</button>
+  </section>
 
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="/host.js"></script>
