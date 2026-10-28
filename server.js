@@ -20,6 +20,8 @@ const PORT = process.env.PORT || 3000;
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 // Browser libraries from node_modules (e.g. /vendor/jsQR.js for reading QR codes).
 app.use('/vendor', express.static(path.join(__dirname, 'node_modules', 'jsqr', 'dist')));
+// Missions playground (isolated from the game for now): /missions, /missions?m=robot-maze
+app.use('/missions', express.static(path.join(__dirname, 'missions')));
 
 const badgePool = loadBadges();
 

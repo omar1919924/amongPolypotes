@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Missions playground</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 12px 16px 24px; min-height: 100vh; font-family: system-ui, sans-serif;
+           background: #07111f; color: #e6f1ff; overscroll-behavior: none; }
+    h1 { font-size: 1.3em; margin: 0 0 12px; }
+    #list { display: flex; flex-direction: column; gap: 10px; max-width: 480px; margin: 0 auto; }
+    .mission-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px;
+                    border: 1px solid #23476e; border-radius: 12px; background: #0e2240; color: inherit;
+                    font-size: 1em; text-align: left; }
+    .mission-card .major { font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.08em; color: #38e8ff; }
+    .mission-card .name { font-size: 1.1em; font-weight: bold; }
+    #play { max-width: 520px; margin: 0 auto; }
+    .top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .top button { padding: 6px 12px; border-radius: 8px; border: 1px solid #23476e; background: #0e2240; color: inherit; }
+    #mission-title { font-weight: bold; font-size: 0.95em; }
+    #done { margin-top: 14px; padding: 12px; border-radius: 12px; text-align: center; background: #12432c;
+            border: 1px solid #3dff9a; }
+    #done p { margin: 0 0 8px; font-size: 1.4em; font-weight: bold; }
+    #done button { padding: 8px 18px; border-radius: 8px; border: none; background: #3dff9a; color: #052012; font-weight: bold; }
+    #error { margin-top: 12px; padding: 10px; border-radius: 8px; background: #4a1010; color: #ffd6d6;
+             white-space: pre-wrap; font-size: 0.8em; }
+  </style>
+</head>
+<body>
+  <!-- Isolated from the game: missions are played here on their own, then connected to the game later. -->
+  <div id="list" hidden></div>
+
+  <section id="play" hidden>
+    <div class="top">
+      <button id="back" type="button">← Missions</button>
+      <span id="mission-title"></span>
+    </div>
+    <div id="stage"></div>
+    <div id="done" hidden>
+      <p>✅ Mission complete</p>
+      <button id="again" type="button">Play again</button>
+    </div>
+  </section>
+
+  <pre id="error" hidden></pre>
+
+  <script type="module" src="./playground.js"></script>
+</body>
+</html>
