@@ -2,14 +2,17 @@
 
 import { randomInt } from 'node:crypto';
 
-export const MIN_PLAYERS = 2;
+// 1 imposter + at least 2 crewmates: with only 1 crewmate the imposter would win at once (H2).
+export const MIN_PLAYERS = 3;
 
 // Time the imposter must wait between two kills. Set KILL_COOLDOWN_SECONDS to change it
 // (e.g. 5 while testing).
 export const KILL_COOLDOWN_MS = (Number(process.env.KILL_COOLDOWN_SECONDS) || 30) * 1000;
 
-// 'lobby' = waiting for players, 'playing' = game in progress.
+// 'lobby' = waiting for players, 'playing' = game in progress, 'over' = game ended (H2),
+// until the host presses "End game" (H4), which goes back to an empty lobby.
 let state = 'lobby';
+let result = null; // once over: { winner: 'imposter' | 'crewmates', reason }
 let imposterPlayerId = null;
 let participants = new Set(); // playerIds of who is in the current game
 let dead = new Set(); // playerIds killed in the current game
@@ -19,12 +22,13 @@ export function getGameState() {
   return state;
 }
 
-// Can someone join right now? During a game, only people who were already
+// Can someone join right now? During (or right after) a game, only people who were already
 // in it may "join" again (e.g. after a refresh); newcomers are refused.
 // Returns { ok: true } or { ok: false, error }.
 export function canJoin(isAlreadyPlayer) {
-  if (state === 'playing' && !isAlreadyPlayer) {
-    return { ok: false, error: 'A game is in progress. Wait for the next one.' };
+  if (state !== 'lobby' && !isAlreadyPlayer) {
+    const error = state === 'over' ? 'The game just ended. Wait for the next one.' : 'A game is in progress. Wait for the next one.';
+    return { ok: false, error };
   }
   return { ok: true };
 }
@@ -37,7 +41,7 @@ export function canRename() {
 // Badges are scanned in the lobby, before the game. Returns { ok: true } or { ok: false, error }.
 export function canClaimBadge() {
   if (state !== 'lobby') {
-    return { ok: false, error: 'A game is in progress. Scan your badge before the next one.' };
+    return { ok: false, error: 'Badges are scanned in the lobby, before the next game.' };
   }
   return { ok: true };
 }
@@ -47,6 +51,9 @@ export function canClaimBadge() {
 export function startGame(players) {
   if (state === 'playing') {
     return { ok: false, error: 'The game has already started' };
+  }
+  if (state === 'over') {
+    return { ok: false, error: 'The last game is over: press "End game" first' };
   }
   if (players.length < MIN_PLAYERS) {
     return {
@@ -59,8 +66,38 @@ export function startGame(players) {
   participants = new Set(players.map((p) => p.playerId));
   dead = new Set();
   lastKillAt = null;
+  result = null;
   state = 'playing';
   return { ok: true, imposter };
+}
+
+// H2: call after something that can end the game (a kill). If it ends, the state becomes
+// 'over' and the result is returned: { winner, reason }. Otherwise null.
+// Rule: the imposter wins when only one crewmate is left (one against one).
+// Later: crewmates win by finishing the missions; the imposter wins when the time runs out.
+export function checkGameOver() {
+  if (state !== 'playing') return null;
+  if (countAliveCrewmates().alive <= 1) {
+    state = 'over';
+    result = { winner: 'imposter', reason: 'Only one crewmate is left' };
+    return result;
+  }
+  return null;
+}
+
+// H4: the host ended the game (at any time, or after game over): back to an empty lobby.
+export function resetGame() {
+  state = 'lobby';
+  result = null;
+  imposterPlayerId = null;
+  participants = new Set();
+  dead = new Set();
+  lastKillAt = null;
+}
+
+// { winner, reason } once the game is over, otherwise null.
+export function getResult() {
+  return result;
 }
 
 export function getImposterId() {
@@ -81,6 +118,19 @@ export function isDead(playerId) {
   return dead.has(playerId);
 }
 
+// H1: crewmates still alive in the current game. total = crewmates at the start.
+// Returns { alive, total } (both 0 in the lobby).
+export function countAliveCrewmates() {
+  let alive = 0;
+  let total = 0;
+  for (const id of participants) {
+    if (id === imposterPlayerId) continue;
+    total++;
+    if (!dead.has(id)) alive++;
+  }
+  return { alive, total };
+}
+
 // Milliseconds left before the imposter may kill again (0 = ready).
 export function cooldownLeftMs(now = Date.now()) {
   if (lastKillAt === null) return 0;
@@ -92,6 +142,7 @@ export function cooldownLeftMs(now = Date.now()) {
 // and the kill cooldown starts. `now` can be passed in for tests.
 // Returns { ok: true } or { ok: false, error, cooldownLeftMs? }.
 export function tryKill(scannerId, target, now = Date.now()) {
+  if (state === 'over') return { ok: false, error: 'The game is over' };
   if (state !== 'playing') return { ok: false, error: 'No game in progress' };
   if (!isAlive(scannerId)) return { ok: false, error: "You can't do that: you're not alive in this game" };
   // Crewmates will scan mission QR codes (not built yet); they can never kill.
@@ -119,12 +170,14 @@ export function exportGame() {
     participants: [...participants],
     dead: [...dead],
     lastKillAt, // a clock time, so the cooldown keeps running through a restart
+    result,
   };
 }
 
 // G2: put back the game from the save file.
 export function importGame(data) {
-  state = data?.state === 'playing' ? 'playing' : 'lobby';
+  state = ['playing', 'over'].includes(data?.state) ? data.state : 'lobby';
+  result = data?.result ?? null;
   imposterPlayerId = data?.imposterPlayerId ?? null;
   participants = new Set(data?.participants ?? []);
   dead = new Set(data?.dead ?? []);

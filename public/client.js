@@ -7,6 +7,8 @@ import { initScanner, openScanner, setScannerVisible } from './scanner.js';
 import { showDead } from './death.js';
 import { initJoinForm, showJoined } from './join.js';
 import { startCooldown, stopCooldown } from './cooldown.js';
+import { showCrewCount } from './crewCount.js';
+import { showGameOver } from './gameOver.js';
 
 const playerId = getPlayerId();
 
@@ -22,6 +24,7 @@ document.getElementById('player-id').textContent = playerId;
 // or 'recover' (G3: this phone lost its ID; scan my badge to get back in).
 let scanMode = 'checkin';
 let myName = ''; // stays '' until the server knows this phone as a player
+let myRole = null; // 'imposter' / 'crewmate' / 'spectator' during or after a game
 let dead = false;
 let gameState = 'lobby';
 
@@ -52,6 +55,7 @@ function applyPlayerState({ name, badgeNumber, role, cooldownLeftMs }) {
 // During a game. Everyone in it keeps the scanner (imposter: kill, crewmates: missions later),
 // so having a camera button doesn't give the imposter away. Spectators don't get it.
 function applyRole(role) {
+  myRole = role;
   showRole({ role });
   scanMode = 'game';
   showJoined(myName, { canChangeName: false });
@@ -63,6 +67,20 @@ socket.on('welcome_back', applyPlayerState);
 
 // The host pressed Start.
 socket.on('role', ({ role }) => applyRole(role));
+
+// H1: how many crewmates are still alive (on start, after each kill, on reconnect).
+socket.on('crew_count', showCrewCount);
+
+// H3: the game ended. Everything stops; the end screen covers the page (victory/defeat by role).
+socket.on('game_over', (result) => {
+  stopCooldown();
+  setScannerVisible(false); // also turns the camera off
+  showGameOver(result, myRole);
+});
+
+// H4: the host ended the game and the server forgot every player. Reloading shows
+// a fresh join page (same playerId, but the server no longer knows it).
+socket.on('game_reset', () => location.reload());
 
 socket.on('you_died', (data) => {
   dead = true;

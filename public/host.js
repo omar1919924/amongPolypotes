@@ -33,6 +33,7 @@ socket.on('host_game', (game) => {
   lobbyView.hidden = Boolean(game);
   gameView.hidden = !game;
   if (game) renderHostGame(game, acceptRecovery);
+  else showEndForm(false); // back in the lobby (e.g. another host page ended the game)
 });
 
 function acceptRecovery(badgeNumber) {
@@ -70,6 +71,36 @@ loginForm.addEventListener('submit', (e) => {
 socket.on('connect', () => {
   const code = hostCode ?? codeInput.value.trim();
   if (code) login(code);
+});
+
+// --- H4: End game (asks for the host code again to confirm) ---------------------
+
+const endBtn = document.getElementById('end-btn');
+const endForm = document.getElementById('end-form');
+const endCodeInput = document.getElementById('end-code');
+
+function showEndForm(visible) {
+  endForm.hidden = !visible;
+  endBtn.hidden = visible;
+  endCodeInput.value = '';
+  if (visible) endCodeInput.focus();
+}
+
+endBtn.addEventListener('click', () => showEndForm(true));
+document.getElementById('end-cancel').addEventListener('click', () => showEndForm(false));
+
+endForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  statusEl.textContent = 'Ending the game…';
+  socket.emit('end_game', { code: endCodeInput.value.trim() }, (res) => {
+    if (!res.ok) {
+      statusEl.textContent = `Refused: ${res.error}`;
+      endCodeInput.value = '';
+      return;
+    }
+    showEndForm(false);
+    statusEl.textContent = 'Game ended. Players join again for the next game.';
+  });
 });
 
 startBtn.addEventListener('click', () => {

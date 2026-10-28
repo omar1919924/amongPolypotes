@@ -2,6 +2,7 @@ import {
   addPlayer,
   claimBadge,
   cleanPlayerId,
+  clearPlayers,
   exportPlayers,
   findPlayerByToken,
   getHostLobby,
@@ -17,8 +18,13 @@ import {
   canJoin,
   canRename,
   cooldownLeftMs,
+  checkGameOver,
+  countAliveCrewmates,
   exportGame,
   getGameState,
+  getImposterId,
+  getResult,
+  resetGame,
   getRoleOf,
   isDead,
   KILL_COOLDOWN_MS,
@@ -51,6 +57,8 @@ export function registerSocketHandlers(io) {
     sendPlayerList(socket);
     // G3: an unknown phone during a game is offered "scan your badge to get back in".
     socket.emit('game_state', { state: getGameState() });
+    // H1: during a game, every page shows how many crewmates are still alive.
+    if (getGameState() !== 'lobby') sendCrewCount(socket);
 
     // G1: a known player (page reload, reconnect) gets their name, badge and role back,
     // without having to join again.
@@ -62,12 +70,17 @@ export function registerSocketHandlers(io) {
       socket.emit('you_died', { again: true });
     }
 
+    // H2/H3: a page opened after the end still gets the result screen. Sent after
+    // welcome_back, so the page already knows its role (victory or defeat).
+    if (getResult()) socket.emit('game_over', gameOverInfo());
+
     socket.on('ping', () => handlePing(socket));
     socket.on('join', (name, reply) => handleJoin(io, socket, name, reply));
     socket.on('claim_badge', (token, reply) => handleClaimBadge(io, socket, token, reply));
     socket.on('game_scan', (text, reply) => handleGameScan(io, socket, text, reply));
     socket.on('host_login', (data, reply) => handleHostLogin(socket, data, reply));
     socket.on('start_game', (data, reply) => handleStartGame(io, socket, data, reply));
+    socket.on('end_game', (data, reply) => handleEndGame(io, socket, data, reply));
     socket.on('recover_request', (token, reply) => handleRecoverRequest(io, socket, token, reply));
     socket.on('approve_recovery', (data, reply) => handleApproveRecovery(io, socket, data, reply));
     socket.on('disconnect', () => handleDisconnect(io, socket));
@@ -78,13 +91,13 @@ export function registerSocketHandlers(io) {
 const replier = (reply) => (typeof reply === 'function' ? reply : () => {});
 
 // What a player's own page needs: { name, badgeNumber, role }, or null if unknown.
-// role: null in the lobby; during a game 'imposter' / 'crewmate', or 'spectator' if not in it.
+// role: null in the lobby; during (or after) a game 'imposter' / 'crewmate', or 'spectator' if not in it.
 function playerStateFor(playerId) {
   const player = playerId ? getPlayer(playerId) : null;
   if (!player) return null;
-  const role = getGameState() === 'playing' ? (getRoleOf(playerId) ?? 'spectator') : null;
+  const role = getGameState() !== 'lobby' ? (getRoleOf(playerId) ?? 'spectator') : null;
   // F6: after a reload, the imposter's countdown picks up where it was.
-  const cooldown = role === 'imposter' ? cooldownLeftMs() : 0;
+  const cooldown = role === 'imposter' && getGameState() === 'playing' ? cooldownLeftMs() : 0;
   return { ...player, role, ...(cooldown > 0 && { cooldownLeftMs: cooldown }) };
 }
 
@@ -101,6 +114,11 @@ function saveGame() {
 // `target` is one socket, or `io` to send to everyone.
 function sendPlayerList(target) {
   target.emit('player_list', getPublicPlayerList());
+}
+
+// H1: { alive, total } crewmates. `target` is one socket, or `io` to send to everyone.
+function sendCrewCount(target) {
+  target.emit('crew_count', countAliveCrewmates());
 }
 
 // What the host page shows: the lobby tabs, and during a game the
@@ -191,10 +209,28 @@ function handleGameScan(io, socket, text, reply) {
   }
 
   console.log(`KILL: [${scannerId}] killed ${target.name} (badge #${target.badgeNumber})`);
+  const over = checkGameOver(); // H2: this kill may end the game
   saveGame();
   io.to(playerRoom(target.playerId)).emit('you_died');
+  const crew = countAliveCrewmates();
+  console.log(`${crew.alive}/${crew.total} crewmates still alive`);
+  sendCrewCount(io);
+  if (over) endGame(io, over);
   broadcastHostView(io); // G3: the victim moves to the host's Dead tab
-  respond({ ok: true, message: `You killed ${target.name}`, cooldownLeftMs: KILL_COOLDOWN_MS });
+  // No cooldown to show once the game is over.
+  respond({ ok: true, message: `You killed ${target.name}`, ...(!over && { cooldownLeftMs: KILL_COOLDOWN_MS }) });
+}
+
+// H2: tell every page the game is over. (The win/lose screen comes in H3.)
+function endGame(io, result) {
+  console.log(`GAME OVER: ${result.winner === 'imposter' ? 'the imposter wins' : 'the crewmates win'} (${result.reason})`);
+  io.emit('game_state', { state: getGameState() });
+  io.emit('game_over', gameOverInfo());
+}
+
+// H3: the result plus who the imposter was (revealed to everyone at the end).
+function gameOverInfo() {
+  return { ...getResult(), imposterName: getPlayer(getImposterId())?.name ?? null };
 }
 
 function handleHostLogin(socket, data, reply) {
@@ -234,9 +270,33 @@ function handleStartGame(io, socket, data, reply) {
   saveGame();
   sendRoles(io);
   io.emit('game_state', { state: getGameState() });
+  console.log(`${countAliveCrewmates().total} crewmates at the start`);
+  sendCrewCount(io);
   broadcastHostView(io); // the host page switches to the in-game tabs
   // Don't send the imposter's name back: the host may be playing too.
   respond({ ok: true, playerCount: readyPlayers.length, sittingOut });
+}
+
+// H4: the host pressed "End game" and typed the host code again to confirm.
+// Works during a game or after game over. Everyone goes back to an empty lobby and joins again.
+function handleEndGame(io, socket, data, reply) {
+  const respond = replier(reply);
+  if (!isValidHostCode(data?.code)) {
+    console.log('End game rejected: wrong host code from', socket.id);
+    return respond({ ok: false, error: 'Wrong host code' });
+  }
+  if (getGameState() === 'lobby') return respond({ ok: false, error: 'No game to end' });
+
+  resetGame();
+  clearPlayers();
+  clearRecoveries();
+  saveGame();
+  console.log('GAME ENDED by the host: back to an empty lobby');
+
+  io.emit('game_reset'); // phones reload and show the join form
+  sendPlayerList(io);
+  broadcastHostView(io); // the host page goes back to the lobby tabs
+  respond({ ok: true });
 }
 
 // G3: a phone that lost its identity scanned a badge to get back into the game.

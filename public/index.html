@@ -9,6 +9,7 @@
     #role[data-role="imposter"] { background: #c62828; color: #fff; }
     #role[data-role="crewmate"] { background: #1565c0; color: #fff; }
     #role[data-role="spectator"] { background: #616161; color: #fff; font-size: 1.1em; }
+    p.crew-count { text-align: center; font-size: 1.2em; font-weight: bold; }
     #badge { text-align: center; padding: 0.6em; border-radius: 8px; background: #fff3e0; }
     #badge[data-ready="yes"] { background: #e8f5e9; }
     #badge-msg { font-size: 1.2em; font-weight: bold; }
@@ -30,6 +31,16 @@
             font-size: 2.2em; font-weight: bold; background: #212121; color: #fff; }
     #dead[hidden] { display: none; }
     #dead small { font-size: 0.45em; font-weight: normal; margin-top: 1em; opacity: 0.8; }
+    /* H3: end-of-game screen, above the death screen. */
+    #game-over { position: fixed; inset: 0; z-index: 1100; display: flex; flex-direction: column;
+                 align-items: center; justify-content: center; text-align: center; gap: 0.4em;
+                 padding: 1em; background: #37474f; color: #fff; }
+    #game-over[hidden] { display: none; }
+    #game-over[data-outcome="victory"] { background: #2e7d32; }
+    #game-over[data-outcome="defeat"] { background: #b71c1c; }
+    #game-over-title { font-size: 2.6em; font-weight: bold; }
+    #game-over-winner { font-size: 1.5em; font-weight: bold; }
+    #game-over small { font-size: 1em; opacity: 0.9; }
   </style>
 </head>
 <body>
@@ -38,7 +49,16 @@
   <p><small>Your ID: <code id="player-id"></code></small></p>
 
   <p id="role" hidden></p>
-  <div id="dead" hidden>☠️<br>You are killed<small>Stay quiet until the end of the game</small></div>
+  <p class="crew-count" hidden></p>
+  <div id="dead" hidden>☠️<br>You are killed<small>Stay quiet until the end of the game</small><small class="crew-count" hidden></small></div>
+
+  <div id="game-over" hidden>
+    <span id="game-over-title"></span>
+    <span id="game-over-winner"></span>
+    <small id="game-over-reason"></small>
+    <small id="game-over-imposter"></small>
+    <small>Wait for the host to start a new game</small>
+  </div>
 
   <div id="badge" hidden>
     <p id="badge-msg"></p>

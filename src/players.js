@@ -104,6 +104,11 @@ export function importPlayers(list) {
   }
 }
 
+// H4: the host ended the game. Everyone joins again (and scans a badge again) for the next one.
+export function clearPlayers() {
+  players.length = 0;
+}
+
 // What everyone is allowed to see: names only. playerIds stay private,
 // otherwise someone could copy another player's ID and pretend to be them.
 export function getPublicPlayerList() {

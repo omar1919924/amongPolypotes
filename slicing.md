@@ -45,7 +45,7 @@ G3. Badge-scan fallback for identity recovery: a phone that lost its ID scans it
 
 Phase H: End of game
 
-H1. Count alive crewmates.
-H2. Trigger game over when none are left.
-H3. Show the win/lose screen on all phones.
-H4. Reset to the lobby.
+H1. Count alive crewmates. Done: the host page and every player's phone show how many crewmates are still alive, and the number drops after each kill.
+H2. Trigger game over when only one crewmate is left (imposter wins; later, with missions: crewmates win by finishing them, imposter wins if time runs out first). Done: the kill that leaves one crewmate ends the game: every phone gets game_over, the host page says "Game over", further kills are refused, and it survives a server restart.
+H3. Show the win/lose screen on all phones. Done: at game over every phone shows a full-screen result (imposter: Victory, crewmates alive or dead: Defeat, others: who won) revealing the imposter's name, and it stays after a reload.
+H4. Reset to the lobby: an "End game" button on the host page (during a game or after game over) asks for the host code again, then ends the game and clears the players. Done: after confirming with the host code, every phone goes back to the join page, the host page shows an empty lobby, and players join and scan a badge again for the next game.

@@ -3,9 +3,18 @@
 
 import { fillList, setCount } from './hostTabs.js';
 
-// game: { connected, dead, disconnected } — entries { name, badgeNumber, recoveryRequested? }.
+// game: { connected, dead, disconnected, crewmates, result } — entries { name, badgeNumber,
+// recoveryRequested? }, crewmates = { alive, total }, result = { winner, reason } once over (H2).
 // onAccept(badgeNumber) is called when the host presses Accept.
-export function renderHostGame({ connected, dead, disconnected }, onAccept) {
+export function renderHostGame({ connected, dead, disconnected, crewmates, result }, onAccept) {
+  const overEl = document.getElementById('game-over');
+  overEl.hidden = !result;
+  if (result) {
+    const who = result.winner === 'imposter' ? 'The imposter wins' : 'The crewmates win';
+    overEl.textContent = `Game over: ${who} (${result.reason})`;
+  }
+  document.getElementById('crew-count').textContent =
+    `Crewmates alive: ${crewmates.alive} / ${crewmates.total}`;
   const label = (p) => `#${p.badgeNumber} — ${p.name}`;
   fillList('list-connected', connected, (li, p) => (li.textContent = label(p)), 'Nobody is connected');
   fillList('list-dead', dead, (li, p) => (li.textContent = `☠️ ${label(p)}`), 'Nobody is dead yet');
