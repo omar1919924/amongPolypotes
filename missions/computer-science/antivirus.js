@@ -199,8 +199,8 @@ export default {
 
     // --- Size & positions ---------------------------------------------------
     function resize() {
-      const w = Math.min(board.clientWidth || 320, 480);
-      const h = Math.max(340, Math.min(w * 1.25, window.innerHeight - 200));
+      const w = board.clientWidth || 320; // the board fills the screen
+      const h = board.clientHeight || Math.round(w * 1.25);
       const dpr = window.devicePixelRatio || 1;
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
@@ -500,7 +500,7 @@ function addStyles() {
     .av-fill { height: 100%; width: 100%; border-radius: 5px; transition: width 0.25s, background 0.25s; }
     .av-time { font-weight: bold; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .av-virus { color: #ff6b78; font-size: 0.8em; }
-    .av-board { position: relative; width: 100%; display: flex; justify-content: center; }
+    .av-board { position: relative; width: 100%; display: flex; justify-content: center; align-items: center; flex: 1 1 0; min-height: 0; overflow: hidden; }
     .av-board canvas { display: block; border-radius: 12px; touch-action: none;
                        box-shadow: 0 0 24px rgba(56, 200, 255, 0.2); transition: filter 0.4s; }
     .av-board canvas.gray { filter: grayscale(1) brightness(0.55); }

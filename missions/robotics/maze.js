@@ -2,7 +2,7 @@
 // Positions are in tiles (floats): tile (x, y) covers [x, x+1) × [y, y+1).
 //
 // Hand-picked layout: the shortest route from S to E is 54 tiles, about 13.5 s at full speed,
-// so a 20 s round needs clean steering (13 s is the best possible).
+// so an 18 s round needs clean steering (13 s is the best possible).
 
 const LAYOUT = [
   '#############',

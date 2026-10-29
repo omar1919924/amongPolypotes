@@ -49,3 +49,8 @@ H1. Count alive crewmates. Done: the host page and every player's phone show how
 H2. Trigger game over when only one crewmate is left (imposter wins; later, with missions: crewmates win by finishing them, imposter wins if time runs out first). Done: the kill that leaves one crewmate ends the game: every phone gets game_over, the host page says "Game over", further kills are refused, and it survives a server restart.
 H3. Show the win/lose screen on all phones. Done: at game over every phone shows a full-screen result (imposter: Victory, crewmates alive or dead: Defeat, others: who won) revealing the imposter's name, and it stays after a reload.
 H4. Reset to the lobby: an "End game" button on the host page (during a game or after game over) asks for the host code again, then ends the game and clears the players. Done: after confirming with the host code, every phone goes back to the join page, the host page shows an empty lobby, and players join and scan a badge again for the next game.
+
+
+Phase I: adding the missions
+I1: develop the robotics mission
+I2:develop the computer science mission

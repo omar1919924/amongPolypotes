@@ -23,6 +23,8 @@ window.addEventListener('unhandledrejection', (e) => showError(e.reason));
 
 function showList() {
   stop();
+  document.body.classList.remove('playing');
+  leaveFullscreen();
   history.replaceState(null, '', location.pathname);
   playEl.hidden = true;
   listEl.hidden = false;
@@ -34,14 +36,18 @@ function showList() {
       btn.innerHTML = '<span class="major"></span><span class="name"></span>';
       btn.querySelector('.major').textContent = m.major;
       btn.querySelector('.name').textContent = m.title;
-      btn.addEventListener('click', () => play(m));
+      btn.addEventListener('click', () => play(m, true));
       return btn;
     }),
   );
 }
 
-function play(mission) {
+// fromTap: started by a tap, so the browser lets us go real full screen (not on iPhone: the page
+// still fills the screen with CSS).
+function play(mission, fromTap = false) {
   stop();
+  document.body.classList.add('playing');
+  if (fromTap) enterFullscreen();
   history.replaceState(null, '', `?m=${encodeURIComponent(mission.id)}`);
   listEl.hidden = true;
   playEl.hidden = false;
@@ -59,6 +65,18 @@ function play(mission) {
     showError(err);
   }
   document.getElementById('again').onclick = () => play(mission);
+}
+
+function enterFullscreen() {
+  const root = document.documentElement;
+  if (document.fullscreenElement || !root.requestFullscreen) return;
+  root.requestFullscreen()
+    .then(() => screen.orientation?.lock?.('portrait')) // missions are made for portrait
+    .catch(() => {}); // not allowed: the CSS full-page layout is enough
+}
+
+function leaveFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
 function stop() {

@@ -5,5 +5,8 @@
 
 import robotMaze from './robotics/robotMaze.js';
 import antivirus from './computer-science/antivirus.js';
+import tower from './civil-engineering/stackTower.js';
+import flood from './water-engineering/floodVillage.js';
+import leakyBall from './water-engineering/leakyBall.js';
 
-export const missions = [robotMaze, antivirus];
+export const missions = [robotMaze, antivirus, tower, flood, leakyBall];

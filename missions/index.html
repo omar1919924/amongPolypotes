@@ -23,6 +23,16 @@
             border: 1px solid #3dff9a; }
     #done p { margin: 0 0 8px; font-size: 1.4em; font-weight: bold; }
     #done button { padding: 8px 18px; border-radius: 8px; border: none; background: #3dff9a; color: #052012; font-weight: bold; }
+    /* While a mission is played it takes the whole screen. */
+    body.playing { padding: 0; overflow: hidden; }
+    body.playing #play:not([hidden]) { position: fixed; inset: 0; max-width: none; margin: 0; display: flex;
+      flex-direction: column; padding: calc(6px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); }
+    body.playing .top { margin-bottom: 6px; }
+    body.playing #mission-title { font-size: 0.8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    body.playing #stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+    body.playing #stage > * { flex: 1 1 0; min-height: 0; }
+    body.playing #done { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 10; margin: 0; }
+    body.playing #error { position: fixed; top: 50px; left: 8px; right: 8px; z-index: 11; max-height: 50vh; overflow: auto; }
     #error { margin-top: 12px; padding: 10px; border-radius: 8px; background: #4a1010; color: #ffd6d6;
              white-space: pre-wrap; font-size: 0.8em; }
   </style>

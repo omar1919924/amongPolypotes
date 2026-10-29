@@ -1,11 +1,11 @@
 // Mission (Robotics): drive the robot through the maze to its charging station with the joystick.
-// Each round lasts 20 s, starting at the first joystick move. Too slow → 10 s timeout (map grayed
+// Each round lasts 18 s, starting at the first joystick move. Too slow → 10 s timeout (map grayed
 // out, joystick locked, "Timeout X"), then the player can restart. Repeats until they win.
 
 import { loadMaze, moveRobot } from './maze.js';
 import { createJoystick } from '../shared/joystick.js';
 
-const ROUND_MS = 20_000;
+const ROUND_MS = 18_000;
 const TIMEOUT_MS = 10_000;
 const SPEED = 4; // tiles per second at full joystick
 const RADIUS = 0.3; // robot size, in tiles (corridors are 1 tile wide)
@@ -152,7 +152,7 @@ export default {
     // --- Size ---------------------------------------------------------------
     function resize() {
       const availW = board.clientWidth || 320;
-      const availH = Math.max(200, window.innerHeight - 300); // leave room for the HUD + joystick
+      const availH = board.clientHeight || Math.max(200, window.innerHeight - 300); // the board fills the space between HUD and joystick
       tile = Math.max(12, Math.floor(Math.min(availW / maze.cols, availH / maze.rows)));
       const dpr = window.devicePixelRatio || 1;
       canvas.style.width = `${maze.cols * tile}px`;
@@ -376,7 +376,7 @@ function addStyles() {
     .rm-bar { flex: 1; height: 12px; border-radius: 6px; background: #1b2a3f; overflow: hidden; }
     .rm-bar-fill { height: 100%; width: 100%; border-radius: 6px; background: #3dff9a; }
     .rm-time { min-width: 4.5em; text-align: right; font-weight: bold; font-variant-numeric: tabular-nums; }
-    .rm-board { position: relative; width: 100%; display: flex; justify-content: center; }
+    .rm-board { position: relative; width: 100%; display: flex; justify-content: center; align-items: center; flex: 1 1 0; min-height: 0; overflow: hidden; }
     .rm-board canvas { display: block; border-radius: 10px; box-shadow: 0 0 24px rgba(56, 232, 255, 0.25);
                        transition: filter 0.4s; }
     .rm-board canvas.gray { filter: grayscale(1) brightness(0.6); }
