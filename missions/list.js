@@ -8,5 +8,8 @@ import antivirus from './computer-science/antivirus.js';
 import tower from './civil-engineering/stackTower.js';
 import flood from './water-engineering/floodVillage.js';
 import leakyBall from './water-engineering/leakyBall.js';
+import waveCorrection from './electronics/waveCorrection.js';
+import gasMaze from './biology/gasMaze.js';
+import fillCup from './water-engineering/fillCup.js';
 
-export const missions = [robotMaze, antivirus, tower, flood, leakyBall];
+export const missions = [robotMaze, antivirus, tower, flood, leakyBall, waveCorrection, gasMaze, fillCup];
