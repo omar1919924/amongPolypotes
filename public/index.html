@@ -41,6 +41,40 @@
     #game-over-title { font-size: 2.6em; font-weight: bold; }
     #game-over-winner { font-size: 1.5em; font-weight: bold; }
     #game-over small { font-size: 1em; opacity: 0.9; }
+    /* I4: my missions */
+    #missions h2 { font-size: 1.1em; margin: 0.8em 0 0.3em; }
+    #mission-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+    .mission { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px;
+               background: #f1f5f9; transition: background 0.4s; }
+    .mission[data-done="yes"] { background: #e8f5e9; opacity: 0.75; }
+    .mission.new { background: #fff59d; }
+    .mission-check { font-size: 1.3em; }
+    .mission-text { display: flex; flex-direction: column; }
+    .mission-text small { color: #555; }
+    /* I6: team progress */
+    .mission-progress { max-width: 480px; margin: 0.5em auto; text-align: center; font-weight: bold; }
+    .mission-progress-bar { height: 10px; border-radius: 5px; background: #ddd; overflow: hidden; margin-top: 4px; }
+    .mission-progress-fill { height: 100%; width: 0; background: #2e7d32; transition: width 0.4s; }
+    /* I5: a mission being played covers the page (below the death and game-over screens) */
+    #mission-layer { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column;
+                     background: #07111f; color: #e6f1ff; font-family: system-ui, sans-serif;
+                     padding: calc(6px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); }
+    #mission-layer[hidden] { display: none; }
+    #mission-top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    #mission-leave { padding: 6px 12px; border-radius: 8px; border: 1px solid #23476e; background: #0e2240; color: inherit; }
+    #mission-title { font-weight: bold; font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #mission-stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+    #mission-stage > * { flex: 1 1 0; min-height: 0; }
+    #mission-done { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+                    padding: 14px; border-radius: 12px; text-align: center; font-size: 1.4em; font-weight: bold;
+                    background: #12432c; border: 1px solid #3dff9a; }
+    #mission-done[hidden] { display: none; }
+    body.in-mission { overflow: hidden; }
+    /* Notifications, above everything */
+    #toast { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 1200;
+             padding: 12px 14px; border-radius: 10px; background: #263238; color: #fff; font-weight: bold;
+             text-align: center; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+    #toast[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -50,7 +84,11 @@
 
   <p id="role" hidden></p>
   <p class="crew-count" hidden></p>
-  <div id="dead" hidden>☠️<br>You are killed<small>Stay quiet until the end of the game</small><small class="crew-count" hidden></small></div>
+  <div class="mission-progress" hidden>
+    <span class="mission-progress-label"></span>
+    <div class="mission-progress-bar"><div class="mission-progress-fill"></div></div>
+  </div>
+  <div id="dead" hidden>☠️<br>You are killed<small>Stay quiet until the end of the game</small><small class="crew-count" hidden></small><small class="mission-progress" hidden></small></div>
 
   <div id="game-over" hidden>
     <span id="game-over-title"></span>
@@ -80,6 +118,23 @@
     <video id="scan-video" playsinline muted hidden></video>
     <p id="scan-result"></p>
   </section>
+
+  <section id="missions" hidden>
+    <h2>My missions</h2>
+    <ul id="mission-list"></ul>
+  </section>
+
+  <!-- I5: a mission being played, full screen -->
+  <div id="mission-layer" hidden>
+    <div id="mission-top">
+      <button id="mission-leave" type="button">✕ Leave</button>
+      <span id="mission-title"></span>
+    </div>
+    <div id="mission-stage"></div>
+    <div id="mission-done" hidden>✅ Mission complete</div>
+  </div>
+
+  <div id="toast" hidden></div>
 
   <form id="join-form">
     <input id="name" placeholder="Your name" maxlength="20" autocomplete="off" required>

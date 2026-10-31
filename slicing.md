@@ -51,6 +51,14 @@ H3. Show the win/lose screen on all phones. Done: at game over every phone shows
 H4. Reset to the lobby: an "End game" button on the host page (during a game or after game over) asks for the host code again, then ends the game and clears the players. Done: after confirming with the host code, every phone goes back to the join page, the host page shows an empty lobby, and players join and scan a badge again for the next game.
 
 
+H5. New game with the same players: a "New game (same players)" button on the host page (during a game it asks for the host code again; after game over it goes at once). Done: everyone goes back to the lobby keeping their name, scans a badge again, and Start begins a fresh game, without deleting data/game.json.
+
 Phase I: adding the missions
 I1: develop the robotics mission
 I2:develop the computer science mission
+I3: Mission QR codes + printable sheet. Done: `npm run missions-qr` writes data/missions.html, one card per mission with its major, name and a big QR; the codes stay the same after a restart.
+I4: Each player gets a mission list at Start: all missions are split among the crewmates, the imposter gets a fake list of the same size, each mission shows where its QR code is ("BLOC A" for now). Done: every crewmate sees their missions, every mission is on someone's list, and the lists survive a reload and a server restart.
+I5: Scanning a mission QR opens the mission full screen in the game (imposter too). Done: a mission on your list opens and plays; one not on your list says "This mission isn't on your list"; a finished one says "Already done"; Leave goes back to the game.
+I6: Finished missions count. Done: finishing a mission ticks it on your list and raises the team progress on every phone and the host page; the imposter's finished mission doesn't count; the last mission ends the game with "Crewmates win: all missions done".
+I7: A dead crewmate's unfinished missions go to the alive crewmates (fewest left first). Done: after a kill, the receivers get a "New mission added" notification and see it in their list, the imposter gets a fake one, and the progress total stays the same.
+I8 (later): the admin maps each mission QR code to a room in Polytech (location shown on the lists instead of "BLOC A").

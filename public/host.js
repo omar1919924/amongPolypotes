@@ -32,8 +32,9 @@ socket.on('host_lobby', renderHostLobby);
 socket.on('host_game', (game) => {
   lobbyView.hidden = Boolean(game);
   gameView.hidden = !game;
+  gameOver = Boolean(game?.result);
   if (game) renderHostGame(game, acceptRecovery);
-  else showEndForm(false); // back in the lobby (e.g. another host page ended the game)
+  else showEndForm(null); // back in the lobby (e.g. another host page ended the game)
 });
 
 function acceptRecovery(badgeNumber) {
@@ -73,34 +74,70 @@ socket.on('connect', () => {
   if (code) login(code);
 });
 
-// --- H4: End game (asks for the host code again to confirm) ---------------------
+// --- H4: End game / H5: New game with the same players ---------------------------
+// Both ask for the host code again while a game is being played. After game over, "New game"
+// goes at once (nothing left to lose).
 
 const endBtn = document.getElementById('end-btn');
+const restartBtn = document.getElementById('restart-btn');
 const endForm = document.getElementById('end-form');
 const endCodeInput = document.getElementById('end-code');
+let gameOver = false;
 
-function showEndForm(visible) {
-  endForm.hidden = !visible;
-  endBtn.hidden = visible;
+const ACTIONS = {
+  end: {
+    text: 'Type the host code to end the game. Everyone goes back to the lobby and has to join again.',
+    confirm: 'Confirm: end the game',
+    event: 'end_game',
+    busy: 'Ending the game…',
+    done: () => 'Game ended. Players join again for the next game.',
+  },
+  restart: {
+    text: 'Type the host code to stop this game and start a new one with the same players. They keep their names and scan a badge again.',
+    confirm: 'Confirm: new game',
+    event: 'restart_game',
+    busy: 'Preparing a new game…',
+    done: (res) => `New game: ${res.playerCount} players back in the lobby. They scan a badge, then press Start.`,
+  },
+};
+
+// action: 'end', 'restart', or null to hide the form.
+function showEndForm(action) {
+  endForm.hidden = !action;
+  endBtn.hidden = Boolean(action);
+  restartBtn.hidden = Boolean(action);
   endCodeInput.value = '';
-  if (visible) endCodeInput.focus();
+  if (!action) return;
+  endForm.dataset.action = action;
+  document.getElementById('end-text').textContent = ACTIONS[action].text;
+  document.getElementById('end-confirm').textContent = ACTIONS[action].confirm;
+  endCodeInput.focus();
 }
 
-endBtn.addEventListener('click', () => showEndForm(true));
-document.getElementById('end-cancel').addEventListener('click', () => showEndForm(false));
-
-endForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  statusEl.textContent = 'Ending the game…';
-  socket.emit('end_game', { code: endCodeInput.value.trim() }, (res) => {
+function runAction(action, code) {
+  const a = ACTIONS[action];
+  statusEl.textContent = a.busy;
+  socket.emit(a.event, { code }, (res) => {
     if (!res.ok) {
       statusEl.textContent = `Refused: ${res.error}`;
       endCodeInput.value = '';
       return;
     }
-    showEndForm(false);
-    statusEl.textContent = 'Game ended. Players join again for the next game.';
+    showEndForm(null);
+    statusEl.textContent = a.done(res);
   });
+}
+
+endBtn.addEventListener('click', () => showEndForm('end'));
+restartBtn.addEventListener('click', () => {
+  if (gameOver) runAction('restart', hostCode);
+  else showEndForm('restart');
+});
+document.getElementById('end-cancel').addEventListener('click', () => showEndForm(null));
+
+endForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  runAction(endForm.dataset.action, endCodeInput.value.trim());
 });
 
 startBtn.addEventListener('click', () => {

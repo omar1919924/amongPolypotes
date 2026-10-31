@@ -6,6 +6,7 @@ import { Server } from 'socket.io';
 import { registerSocketHandlers } from './src/sockets.js';
 import { getHostCode } from './src/host.js';
 import { loadBadges } from './src/badges.js';
+import { loadMissionCodes } from './src/missionCodes.js';
 import { loadSave, SAVE_FILE } from './src/save.js';
 import { importPlayers } from './src/players.js';
 import { importGame } from './src/game.js';
@@ -20,13 +21,14 @@ const PORT = process.env.PORT || 3000;
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 // Browser libraries from node_modules (e.g. /vendor/jsQR.js for reading QR codes).
 app.use('/vendor', express.static(path.join(__dirname, 'node_modules', 'jsqr', 'dist')));
-// Missions playground (isolated from the game for now): /missions, /missions?m=robot-maze
-// no-store: phones must never keep an old copy of a mission while it's being worked on.
+// Mission files, used by the game page (/missions/list.js) and the test playground
+// (/missions, /missions?m=robot-maze). no-store: phones never keep an old copy of a mission.
 app.use('/missions', express.static(path.join(__dirname, 'missions'), {
   setHeaders: (res) => res.set('Cache-Control', 'no-store'),
 }));
 
 const badgePool = loadBadges();
+const missionCodes = loadMissionCodes();
 
 // G2: pick up the game where it was before the restart.
 const save = loadSave();
@@ -47,5 +49,8 @@ httpServer.listen(PORT, () => {
     save
       ? `Game restored from ${SAVE_FILE} (${save.game?.state ?? 'lobby'}, ${save.players?.length ?? 0} players)`
       : 'No saved game, starting fresh',
+  );
+  console.log(
+    `Mission QR codes: ${missionCodes.codes.length} in ${missionCodes.file}${missionCodes.added ? ` (${missionCodes.added} new)` : ''}`,
   );
 });

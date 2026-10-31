@@ -2,12 +2,12 @@
 // Only names and badge numbers: the host page never gets playerIds.
 
 import { getPlayers } from './players.js';
-import { countAliveCrewmates, getGameState, getResult, isDead, isParticipant } from './game.js';
+import { countAliveCrewmates, getGameState, getResult, isDead, isParticipant, missionProgress } from './game.js';
 import { isOnline } from './presence.js';
 import { hasRequest } from './recovery.js';
 
-// null in the lobby, otherwise { connected, dead, disconnected, crewmates, result } (lists sorted
-// by badge number; crewmates = { alive, total }; result = { winner, reason } once over, else null).
+// null in the lobby, otherwise { connected, dead, disconnected, crewmates, missions, result } (lists
+// sorted by badge number; crewmates = { alive, total }; missions = { done, total } (I6); result = { winner, reason } once over, else null).
 // Disconnected entries say whether someone scanned their badge to come back (recoveryRequested).
 export function getHostGameView() {
   if (getGameState() === 'lobby') return null;
@@ -17,6 +17,7 @@ export function getHostGameView() {
     dead: [],
     disconnected: [],
     crewmates: countAliveCrewmates(),
+    missions: missionProgress(),
     result: getResult(),
   };
   const inGame = getPlayers()

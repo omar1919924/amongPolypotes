@@ -1,6 +1,7 @@
 import {
   addPlayer,
   claimBadge,
+  clearBadges,
   cleanPlayerId,
   clearPlayers,
   exportPlayers,
@@ -21,6 +22,10 @@ import {
   checkGameOver,
   countAliveCrewmates,
   exportGame,
+  finishMission,
+  getMissionsOf,
+  missionProgress,
+  startMission,
   getGameState,
   getImposterId,
   getResult,
@@ -35,6 +40,8 @@ import { writeSave } from './save.js';
 import { markOffline, markOnline } from './presence.js';
 import { approveRecovery, clearRecoveries, dropRequestsFrom, requestRecovery } from './recovery.js';
 import { getHostGameView } from './hostGame.js';
+import { findMission, getMissionCatalog } from './missionCatalog.js';
+import { findMissionByToken, getLocation } from './missionCodes.js';
 
 // Private "room" per player: every connection with this playerId joins it,
 // so a message sent there reaches that player only (even after a refresh).
@@ -74,13 +81,21 @@ export function registerSocketHandlers(io) {
     // welcome_back, so the page already knows its role (victory or defeat).
     if (getResult()) socket.emit('game_over', gameOverInfo());
 
+    // I4/I6: during a game, the player's own mission list and the team progress.
+    if (getGameState() !== 'lobby') {
+      if (state?.role && state.role !== 'spectator') sendMyMissions(socket, socket.data.playerId);
+      sendMissionProgress(socket);
+    }
+
     socket.on('ping', () => handlePing(socket));
     socket.on('join', (name, reply) => handleJoin(io, socket, name, reply));
     socket.on('claim_badge', (token, reply) => handleClaimBadge(io, socket, token, reply));
     socket.on('game_scan', (text, reply) => handleGameScan(io, socket, text, reply));
+    socket.on('mission_done', (data, reply) => handleMissionDone(io, socket, data, reply));
     socket.on('host_login', (data, reply) => handleHostLogin(socket, data, reply));
     socket.on('start_game', (data, reply) => handleStartGame(io, socket, data, reply));
     socket.on('end_game', (data, reply) => handleEndGame(io, socket, data, reply));
+    socket.on('restart_game', (data, reply) => handleRestartGame(io, socket, data, reply));
     socket.on('recover_request', (token, reply) => handleRecoverRequest(io, socket, token, reply));
     socket.on('approve_recovery', (data, reply) => handleApproveRecovery(io, socket, data, reply));
     socket.on('disconnect', () => handleDisconnect(io, socket));
@@ -119,6 +134,22 @@ function sendPlayerList(target) {
 // H1: { alive, total } crewmates. `target` is one socket, or `io` to send to everyone.
 function sendCrewCount(target) {
   target.emit('crew_count', countAliveCrewmates());
+}
+
+// I4: the player's own missions, with what the phone needs to show them:
+// [{ id, title, major, location, done }]. `target` is a socket or a player room.
+function sendMyMissions(target, playerId) {
+  target.emit('my_missions', getMissionsOf(playerId).map((m) => missionInfo(m.id, m.done)));
+}
+
+function missionInfo(id, done = false) {
+  const mission = findMission(id);
+  return { id, title: mission?.title ?? id, major: mission?.major ?? '', location: getLocation(id), done };
+}
+
+// I6: team progress { done, total }. `target` is one socket, or `io` to send to everyone.
+function sendMissionProgress(target) {
+  target.emit('mission_progress', missionProgress());
 }
 
 // What the host page shows: the lobby tabs, and during a game the
@@ -201,6 +232,19 @@ function handleGameScan(io, socket, text, reply) {
   const token = typeof text === 'string' ? text.trim().slice(0, 200) : '';
   console.log(`game scan from [${scannerId}]: ${token}`);
 
+  // I5: a mission QR code. Same path for the imposter (fake list), so nobody can tell.
+  const missionId = findMissionByToken(token);
+  if (missionId) {
+    const started = startMission(scannerId, missionId);
+    if (!started.ok) {
+      console.log(`mission scan rejected (${started.error}) for [${scannerId}]`);
+      return respond(started);
+    }
+    console.log(`[${scannerId}] started mission ${missionId}`);
+    saveGame();
+    return respond({ ok: true, message: `Mission: ${findMission(missionId)?.title ?? missionId}`, mission: missionId });
+  }
+
   const target = findPlayerByToken(token);
   const result = tryKill(scannerId, target);
   if (!result.ok) {
@@ -215,10 +259,40 @@ function handleGameScan(io, socket, text, reply) {
   const crew = countAliveCrewmates();
   console.log(`${crew.alive}/${crew.total} crewmates still alive`);
   sendCrewCount(io);
+  // I7: the victim's unfinished missions moved to other players: tell each one.
+  for (const { playerId, missionId: added } of result.added) {
+    console.log(`mission ${added} moved to [${playerId}]`);
+    io.to(playerRoom(playerId)).emit('mission_added', missionInfo(added));
+  }
+  for (const playerId of new Set(result.added.map((a) => a.playerId))) {
+    sendMyMissions(io.to(playerRoom(playerId)), playerId);
+  }
+  sendMissionProgress(io);
   if (over) endGame(io, over);
   broadcastHostView(io); // G3: the victim moves to the host's Dead tab
   // No cooldown to show once the game is over.
   respond({ ok: true, message: `You killed ${target.name}`, ...(!over && { cooldownLeftMs: KILL_COOLDOWN_MS }) });
+}
+
+// I6: the player finished the mission they scanned.
+function handleMissionDone(io, socket, data, reply) {
+  const respond = replier(reply);
+  const playerId = socket.data.playerId;
+  const missionId = typeof data?.missionId === 'string' ? data.missionId : '';
+  const done = finishMission(playerId, missionId);
+  if (!done.ok) {
+    console.log(`mission done rejected (${done.error}) for [${playerId}]`);
+    return respond(done);
+  }
+  const progress = missionProgress();
+  console.log(`[${playerId}] finished mission ${missionId}${done.counted ? '' : ' (fake)'}: ${progress.done}/${progress.total}`);
+  const over = checkGameOver(); // I6: the last mission ends the game
+  saveGame();
+  respond({ ok: true });
+  sendMyMissions(io.to(playerRoom(playerId)), playerId);
+  sendMissionProgress(io);
+  if (over) endGame(io, over);
+  broadcastHostView(io);
 }
 
 // H2: tell every page the game is over. (The win/lose screen comes in H3.)
@@ -255,7 +329,7 @@ function handleStartGame(io, socket, data, reply) {
 
   // Only players who scanned their badge take part.
   const readyPlayers = getReadyPlayers();
-  const result = startGame(readyPlayers);
+  const result = startGame(readyPlayers, getMissionCatalog().map((m) => m.id));
   if (!result.ok) {
     console.log('Start rejected:', result.error);
     return respond({ ok: false, error: result.error });
@@ -272,6 +346,8 @@ function handleStartGame(io, socket, data, reply) {
   io.emit('game_state', { state: getGameState() });
   console.log(`${countAliveCrewmates().total} crewmates at the start`);
   sendCrewCount(io);
+  for (const player of readyPlayers) sendMyMissions(io.to(playerRoom(player.playerId)), player.playerId);
+  sendMissionProgress(io);
   broadcastHostView(io); // the host page switches to the in-game tabs
   // Don't send the imposter's name back: the host may be playing too.
   respond({ ok: true, playerCount: readyPlayers.length, sittingOut });
@@ -297,6 +373,29 @@ function handleEndGame(io, socket, data, reply) {
   sendPlayerList(io);
   broadcastHostView(io); // the host page goes back to the lobby tabs
   respond({ ok: true });
+}
+
+// H5: new game with the same players. The game is wiped (roles, deaths, missions, result), players
+// keep their names but lose their badge, so everyone scans a badge again before the next Start.
+function handleRestartGame(io, socket, data, reply) {
+  const respond = replier(reply);
+  if (!isValidHostCode(data?.code)) {
+    console.log('Restart rejected: wrong host code from', socket.id);
+    return respond({ ok: false, error: 'Wrong host code' });
+  }
+  if (getGameState() === 'lobby') return respond({ ok: false, error: 'No game to restart' });
+
+  resetGame();
+  clearBadges();
+  clearRecoveries();
+  saveGame();
+  console.log(`NEW GAME (same ${getPlayers().length} players): back to the lobby, badges to scan again`);
+
+  io.emit('game_restart'); // phones reload into the lobby and show the badge scanner
+  io.emit('game_state', { state: getGameState() });
+  sendPlayerList(io);
+  broadcastHostView(io); // the host page goes back to the lobby tabs (everyone "waiting for scan")
+  respond({ ok: true, playerCount: getPlayers().length });
 }
 
 // G3: a phone that lost its identity scanned a badge to get back into the game.

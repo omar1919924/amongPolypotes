@@ -109,6 +109,14 @@ export function clearPlayers() {
   players.length = 0;
 }
 
+// H5: new game with the same players: everyone keeps their name but scans a badge again.
+export function clearBadges() {
+  for (const p of players) {
+    p.badgeNumber = null;
+    p.token = null;
+  }
+}
+
 // What everyone is allowed to see: names only. playerIds stay private,
 // otherwise someone could copy another player's ID and pretend to be them.
 export function getPublicPlayerList() {

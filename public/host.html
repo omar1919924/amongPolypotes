@@ -12,13 +12,16 @@
     .empty { color: #777; font-style: italic; list-style: none; margin-left: -1.2em; }
     #game-over { font-size: 1.4em; font-weight: bold; text-align: center; padding: 0.6em;
                  border-radius: 8px; background: #212121; color: #fff; }
-    #crew-count { font-size: 1.2em; font-weight: bold; text-align: center; }
+    #crew-count, #mission-count { font-size: 1.2em; font-weight: bold; text-align: center; }
     .player-list li { margin: 0.4em 0; }
     .request { color: #e65100; font-size: 0.9em; }
     .player-list button { padding: 0.4em 0.9em; font-size: 1em; }
     #end-btn { width: 100%; padding: 0.9em; font-size: 1.1em; margin-top: 1em; background: #c62828; color: #fff;
                border: none; border-radius: 6px; }
+    #restart-btn { width: 100%; padding: 0.9em; font-size: 1.1em; margin-top: 1em; background: #2e7d32; color: #fff;
+                   border: none; border-radius: 6px; }
     #end-form { margin-top: 1em; padding: 0.8em; border: 2px solid #c62828; border-radius: 8px; }
+    #end-form[data-action="restart"] { border-color: #2e7d32; }
     #end-form input, #end-form button { font-size: 1em; padding: 0.5em; margin: 0.2em 0; }
     #start-btn { width: 100%; padding: 0.9em; font-size: 1.1em; margin-top: 1em; }
   </style>
@@ -53,6 +56,7 @@
     <div id="game-view" hidden>
       <p id="game-over" hidden></p>
       <p id="crew-count"></p>
+      <p id="mission-count"></p>
       <div class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="connected" aria-selected="true">
           Connected (<span id="count-connected">0</span>)
@@ -68,12 +72,14 @@
       <ul id="list-dead" class="player-list" data-panel="dead" hidden></ul>
       <ul id="list-disconnected" class="player-list" data-panel="disconnected" hidden></ul>
 
-      <!-- H4: end the game at any time; the host code is asked again to confirm -->
-      <button id="end-btn" type="button">End game</button>
+      <!-- H5: new game with the same players (they scan a badge again). H4: end the game, everyone leaves.
+           During a game both ask for the host code again; after game over, New game goes at once. -->
+      <button id="restart-btn" type="button">New game (same players)</button>
+      <button id="end-btn" type="button">End game (everyone leaves)</button>
       <form id="end-form" hidden>
-        <p>Type the host code to end the game. Everyone goes back to the lobby and has to join again.</p>
+        <p id="end-text"></p>
         <input id="end-code" placeholder="Host code" autocomplete="off" required>
-        <button type="submit">Confirm: end the game</button>
+        <button id="end-confirm" type="submit"></button>
         <button id="end-cancel" type="button">Cancel</button>
       </form>
     </div>

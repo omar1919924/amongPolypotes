@@ -9,6 +9,10 @@ import { initJoinForm, showJoined } from './join.js';
 import { startCooldown, stopCooldown } from './cooldown.js';
 import { showCrewCount } from './crewCount.js';
 import { showGameOver } from './gameOver.js';
+import { highlightMission, setMissionsVisible, showMissions } from './missionList.js';
+import { showMissionProgress } from './missionProgress.js';
+import { closeMission, openMission } from './missionRunner.js';
+import { notify } from './notify.js';
 
 const playerId = getPlayerId();
 
@@ -60,6 +64,7 @@ function applyRole(role) {
   scanMode = 'game';
   showJoined(myName, { canChangeName: false });
   setScannerVisible(role !== 'spectator' && !dead);
+  setMissionsVisible(role !== 'spectator' && !dead);
 }
 
 // G1: after a reload/reconnect, the server recognizes us and sends our state back.
@@ -71,8 +76,19 @@ socket.on('role', ({ role }) => applyRole(role));
 // H1: how many crewmates are still alive (on start, after each kill, on reconnect).
 socket.on('crew_count', showCrewCount);
 
+// I4: my own mission list (on start, on connect, after a change). I6: the team progress.
+socket.on('my_missions', showMissions);
+socket.on('mission_progress', showMissionProgress);
+
+// I7: a dead crewmate's mission was added to my list.
+socket.on('mission_added', ({ id, title, location }) => {
+  notify(`📋 New mission added: ${title} (📍 ${location})`);
+  highlightMission(id);
+});
+
 // H3: the game ended. Everything stops; the end screen covers the page (victory/defeat by role).
 socket.on('game_over', (result) => {
+  closeMission();
   stopCooldown();
   setScannerVisible(false); // also turns the camera off
   showGameOver(result, myRole);
@@ -82,8 +98,13 @@ socket.on('game_over', (result) => {
 // a fresh join page (same playerId, but the server no longer knows it).
 socket.on('game_reset', () => location.reload());
 
+// H5: new game with the same players. Reloading brings the lobby back (name kept, badge to scan).
+socket.on('game_restart', () => location.reload());
+
 socket.on('you_died', (data) => {
   dead = true;
+  closeMission();
+  setMissionsVisible(false);
   stopCooldown();
   showDead(data);
   setScannerVisible(false); // also turns the camera off
@@ -164,7 +185,23 @@ function onGameScan(text) {
   socket.emit('game_scan', text, (res) => {
     scanResultEl.textContent = res.ok ? `✅ ${res.message}` : `❌ ${res.error}`;
     scanResultEl.dataset.ok = res.ok ? 'yes' : 'no';
+    // I5: a mission QR code on my list: play it. Finishing it tells the server (I6).
+    if (res.mission) startMission(res.mission);
     // F6: after a kill (or a scan refused during the cooldown), show/resync the countdown.
     if (res.cooldownLeftMs) startCooldown(res.cooldownLeftMs);
+  });
+}
+
+// I5/I6: play a mission; when it's won, the server counts it.
+function startMission(missionId) {
+  openMission(missionId, {
+    onDone: () => {
+      socket.emit('mission_done', { missionId }, (res) => {
+        if (!res.ok) notify(`❌ ${res.error}`);
+      });
+    },
+  }).catch((err) => {
+    scanResultEl.textContent = `❌ ${err.message}`;
+    scanResultEl.dataset.ok = 'no';
   });
 }
