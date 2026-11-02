@@ -7,3 +7,5 @@ http://localhost:3000/missions?m=robot-maze
 http://localhost:3000/missions?m=tower
 http://localhost:3000/missions?m=flood
 http://localhost:3000/missions?m=leaky-ball
+
+on phone : http://<phone ip>:3000/missions

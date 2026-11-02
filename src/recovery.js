@@ -3,11 +3,15 @@
 // Only for living players in the current game whose own page isn't connected: otherwise
 // anyone could scan someone's badge (they're worn openly) and see that player's role.
 
-import { getPlayers, findPlayerByToken } from './players.js';
-import { getGameState, isAlive } from './game.js';
+import { randomUUID } from 'node:crypto';
+import { getPlayers, findPlayerByToken, changePlayerId } from './players.js';
+import { getGameState, isAlive, changeGamePlayerId } from './game.js';
 import { isOnline } from './presence.js';
 
 const requests = new Map(); // playerId asked for -> socket.id of the phone asking
+// playerIds given up by an accepted recovery: the old phone must not get back in with them.
+// Not saved: after a restart an old phone is just an unknown phone, which is still safe.
+const retired = new Set();
 
 // Returns { ok: true, player } or { ok: false, error }.
 export function requestRecovery(rawToken, socketId) {
@@ -25,8 +29,9 @@ export function requestRecovery(rawToken, socketId) {
   return { ok: true, player };
 }
 
-// The host accepted. Returns { ok: true, player, socketId } (the phone to send the identity to)
-// or { ok: false, error }.
+// The host accepted. The player gets a brand-new playerId (one badge = one phone): the old phone
+// keeps the old ID, which the server forgets. Returns { ok: true, player, socketId, newId }
+// (socketId = the phone to send newId to) or { ok: false, error }.
 export function approveRecovery(badgeNumber) {
   const player = getPlayers().find((p) => p.badgeNumber === Number(badgeNumber));
   const socketId = player && requests.get(player.playerId);
@@ -35,7 +40,17 @@ export function approveRecovery(badgeNumber) {
   // Things may have changed since the request (the old phone came back, the player was killed).
   if (!isAlive(player.playerId)) return { ok: false, error: `${player.name} can't come back` };
   if (isOnline(player.playerId)) return { ok: false, error: `${player.name} is connected again` };
-  return { ok: true, player, socketId };
+  const oldId = player.playerId;
+  const newId = randomUUID();
+  changePlayerId(oldId, newId);
+  changeGamePlayerId(oldId, newId);
+  retired.add(oldId);
+  return { ok: true, player, socketId, newId };
+}
+
+// True if this playerId was given up by an accepted recovery (its badge is on another phone now).
+export function isRetired(playerId) {
+  return retired.has(playerId);
 }
 
 export function hasRequest(playerId) {
@@ -57,4 +72,5 @@ export function dropRequestsFrom(socketId) {
 
 export function clearRecoveries() {
   requests.clear();
+  retired.clear();
 }

@@ -2,7 +2,8 @@
 
 import { findBadgeByToken } from './badges.js';
 
-// Each player: { playerId, socketId, name, badgeNumber, token }.
+// Each player: { playerId, socketId, name, badgeNumber, token, deviceKey }.
+// deviceKey = the one browser allowed to be this player (see checkDevice).
 // badgeNumber/token stay null until the player scans a badge ("ready").
 const players = [];
 
@@ -17,7 +18,7 @@ export function cleanPlayerId(raw) {
 // Adds a player, or updates them if this playerId already joined (e.g. after a refresh).
 // With allowRename: false, a returning player keeps their old name.
 // Returns { player } or { error }.
-export function addPlayer(playerId, socketId, rawName, { allowRename = true } = {}) {
+export function addPlayer(playerId, socketId, rawName, { allowRename = true, deviceKey = null } = {}) {
   const name = String(rawName ?? '').trim().slice(0, 20);
   if (!name) return { error: 'Please enter a name' };
 
@@ -28,7 +29,7 @@ export function addPlayer(playerId, socketId, rawName, { allowRename = true } = 
     return { player: existing };
   }
 
-  const player = { playerId, socketId, name, badgeNumber: null, token: null };
+  const player = { playerId, socketId, name, badgeNumber: null, token: null, deviceKey };
   players.push(player);
   return { player };
 }
@@ -72,6 +73,32 @@ export function getPlayer(playerId) {
   return p ? { name: p.name, badgeNumber: p.badgeNumber } : null;
 }
 
+// G3: a recovery moved this player to a new phone, which gets a new playerId.
+// Returns true if the player was found.
+export function changePlayerId(oldId, newId) {
+  const player = players.find((p) => p.playerId === oldId);
+  if (!player) return false;
+  player.playerId = newId;
+  player.socketId = null;
+  // Only the phone that asked knows newId, so the first device to connect with it is that phone.
+  player.deviceKey = null;
+  return true;
+}
+
+// One player = one device. Each browser sends its own deviceKey (kept in its localStorage);
+// the player is locked to the first device seen. Returns { ok, locked }:
+// ok false = another device is using this playerId; locked true = just locked (save it).
+export function checkDevice(playerId, deviceKey) {
+  const player = players.find((p) => p.playerId === playerId);
+  if (!player) return { ok: true, locked: false }; // not a player yet: locked when they join
+  if (!player.deviceKey) {
+    if (!deviceKey) return { ok: true, locked: false }; // old page without a key: lock on its reload
+    player.deviceKey = deviceKey;
+    return { ok: true, locked: true };
+  }
+  return { ok: player.deviceKey === deviceKey, locked: false };
+}
+
 export function isPlayer(playerId) {
   return players.some((p) => p.playerId === playerId);
 }
@@ -87,7 +114,13 @@ export function getReadyPlayers() {
 
 // G2: what goes in the save file. socketId is left out: it means nothing after a restart.
 export function exportPlayers() {
-  return players.map(({ playerId, name, badgeNumber, token }) => ({ playerId, name, badgeNumber, token }));
+  return players.map(({ playerId, name, badgeNumber, token, deviceKey }) => ({
+    playerId,
+    name,
+    badgeNumber,
+    token,
+    deviceKey,
+  }));
 }
 
 // G2: put back the players from the save file.
@@ -100,6 +133,7 @@ export function importPlayers(list) {
       name: p.name,
       badgeNumber: p.badgeNumber ?? null,
       token: p.token ?? null,
+      deviceKey: p.deviceKey ?? null,
     });
   }
 }

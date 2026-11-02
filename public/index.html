@@ -4,58 +4,155 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>amongPolypotes</title>
+  <link rel="stylesheet" href="/crt.css">
   <style>
-    #role { font-size: 1.6em; font-weight: bold; padding: 0.6em; border-radius: 8px; text-align: center; }
-    #role[data-role="imposter"] { background: #c62828; color: #fff; }
-    #role[data-role="crewmate"] { background: #1565c0; color: #fff; }
-    #role[data-role="spectator"] { background: #616161; color: #fff; font-size: 1.1em; }
-    p.crew-count { text-align: center; font-size: 1.2em; font-weight: bold; }
-    #badge { text-align: center; padding: 0.6em; border-radius: 8px; background: #fff3e0; }
-    #badge[data-ready="yes"] { background: #e8f5e9; }
-    #badge-msg { font-size: 1.2em; font-weight: bold; }
-    #badge-error { color: #c62828; }
-    #recover { text-align: center; padding: 0.6em; border-radius: 8px; background: #fff3e0; }
-    #recover-btn { padding: 0.7em 1em; font-size: 1em; }
-    #recover-msg { font-weight: bold; }
-    #scanner { text-align: center; }
-    #scan-video { width: 100%; max-width: 480px; border-radius: 8px; background: #000; }
-    #scan-msg { color: #555; }
-    #cooldown { font-size: 1.3em; font-weight: bold; font-variant-numeric: tabular-nums; color: #e65100; }
-    #cooldown[data-ready="yes"] { color: #2e7d32; }
-    #scan-result { font-size: 1.2em; font-weight: bold; }
-    #scan-result[data-ok="yes"] { color: #2e7d32; }
-    #scan-result[data-ok="no"] { color: #c62828; }
-    /* Full-screen and on top of everything: a dead player can't use the rest of the page. */
-    #dead { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column;
-            align-items: center; justify-content: center; text-align: center;
-            font-size: 2.2em; font-weight: bold; background: #212121; color: #fff; }
-    #dead[hidden] { display: none; }
-    #dead small { font-size: 0.45em; font-weight: normal; margin-top: 1em; opacity: 0.8; }
-    /* H3: end-of-game screen, above the death screen. */
-    #game-over { position: fixed; inset: 0; z-index: 1100; display: flex; flex-direction: column;
-                 align-items: center; justify-content: center; text-align: center; gap: 0.4em;
-                 padding: 1em; background: #37474f; color: #fff; }
-    #game-over[hidden] { display: none; }
-    #game-over[data-outcome="victory"] { background: #2e7d32; }
-    #game-over[data-outcome="defeat"] { background: #b71c1c; }
-    #game-over-title { font-size: 2.6em; font-weight: bold; }
-    #game-over-winner { font-size: 1.5em; font-weight: bold; }
-    #game-over small { font-size: 1em; opacity: 0.9; }
-    /* I4: my missions */
-    #missions h2 { font-size: 1.1em; margin: 0.8em 0 0.3em; }
-    #mission-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
-    .mission { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px;
-               background: #f1f5f9; transition: background 0.4s; }
-    .mission[data-done="yes"] { background: #e8f5e9; opacity: 0.75; }
-    .mission.new { background: #fff59d; }
-    .mission-check { font-size: 1.3em; }
+    /* Player page layout on top of the CRT kit (public/crt.css). Phone first. */
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 8px;
+      box-sizing: border-box;
+      background: radial-gradient(ellipse at 50% 30%, var(--desk-light), var(--desk) 70%);
+    }
+    body.in-mission { overflow: hidden; }
+
+    /* Slim bezel on a phone, a small monitor on a laptop */
+    .monitor { width: min(620px, 100%); padding: 8px 8px 0; border-radius: 22px; }
+    .monitor-screen {
+      min-height: calc(100vh - 60px);
+      padding: 18px 16px 20px;
+      border-width: 6px;
+      border-radius: 18px / 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .monitor-screen > * { margin: 0; }
+    .monitor-foot { padding: 8px 6px 10px; }
+    @media (min-width: 700px) {
+      body { padding: 28px 16px; }
+      .monitor { padding: 24px 24px 0; border-radius: 30px; }
+      .monitor-screen { min-height: min(760px, calc(100vh - 140px)); padding: 28px; border-width: 12px; border-radius: 26px / 32px; }
+    }
+
+    .term h1 { font-size: 48px; margin: 0; }
+    .term h2 { font-size: 28px; margin: 0 0 6px; }
+
+    /* Status line + private ID: quiet console lines under the title */
+    #status { font-size: 15px; }
+    #status::before { content: '$ '; color: var(--term-fg-dim); }
+    #player-id-line { color: var(--term-fg-dim); font-size: 12px; margin-top: -10px; }
+    #player-id { font: inherit; word-break: break-all; }
+
+    /* Join */
+    #join-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+    #join-form .term-field { flex: 1 1 200px; }
+
+    /* Role: a lit block, red for the imposter, green for a crewmate */
+    #role {
+      padding: 0.25em 0.5em;
+      font: 34px/1.1 var(--term-font);
+      text-align: center;
+      text-transform: uppercase;
+      text-shadow: none;
+      background: var(--term-fg);
+      color: var(--term-ink);
+    }
+    #role[data-role="imposter"] { background: var(--term-danger); }
+    #role[data-role="spectator"] {
+      background: transparent;
+      color: var(--term-fg-dim);
+      border: 1px dashed var(--term-line);
+      font: 15px/1.5 var(--term-font-text);
+      text-transform: none;
+    }
+
+    /* Team readouts */
+    p.crew-count { font: 28px/1.1 var(--term-font); text-transform: uppercase; text-align: center; }
+    .mission-progress { font: 22px/1.1 var(--term-font); text-transform: uppercase; text-align: center; }
+    .mission-progress-bar { height: 14px; margin-top: 6px; padding: 2px; border: 1px solid var(--term-fg-dim); }
+    .mission-progress-fill {
+      height: 100%;
+      width: 0;
+      /* block segments, like ▮▮▮▮ */
+      background: repeating-linear-gradient(to right, var(--term-fg) 0 8px, transparent 8px 11px);
+      transition: width 0.4s;
+    }
+
+    /* Boxed panels: badge check-in and getting back in */
+    #badge, #recover { padding: 12px 14px; border: 1px solid var(--term-amber); color: var(--term-amber); text-align: center; }
+    /* Once the badge is claimed it is just a quiet confirmation line */
+    #badge[data-ready="yes"] { border: 0; padding: 0; color: var(--term-fg-dim); }
+    #badge[data-ready="yes"] #badge-msg { font-size: 20px; }
+    #badge p, #recover p { margin: 0.3em 0; }
+    #badge-msg { font: 24px/1.15 var(--term-font); text-transform: uppercase; }
+    #badge-error, #recover-msg { color: var(--term-danger); }
+    #recover-btn { --btn-color: var(--term-amber); margin: 0.3em 0; }
+
+    /* Scanner: the camera is a green viewfinder */
+    #scanner { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+    #scanner p { margin: 0; }
+    #scan-open, #scan-close { font-size: 32px; min-height: 48px; }
+    #scan-close { --btn-color: var(--term-fg-dim); }
+    #scan-video { width: 100%; max-width: 480px; background: var(--term-bg); border: 1px solid var(--term-fg); outline: 1px solid var(--term-line); outline-offset: 4px; }
+    #scan-msg { color: var(--term-fg-dim); font-size: 14px; }
+    #cooldown { font: 28px/1.1 var(--term-font); text-transform: uppercase; color: var(--term-amber); font-variant-numeric: tabular-nums; }
+    #cooldown[data-ready="yes"] { color: var(--term-danger); }
+    #scan-result { font: 24px/1.15 var(--term-font); text-transform: uppercase; }
+    #scan-result[data-ok="yes"] { color: var(--term-fg); }
+    #scan-result[data-ok="no"] { color: var(--term-danger); }
+
+    /* My missions */
+    .mission { display: flex; gap: 12px; align-items: center; transition: background 0.4s; }
+    .mission[data-done="yes"] { color: var(--term-fg-dim); }
+    .mission[data-done="yes"] b { text-decoration: line-through; }
+    .mission.new { background: var(--term-hover-bg); color: var(--term-amber); }
+    /* Tint the ⬜ / ✅ emoji to phosphor green */
+    .mission-check { font-size: 1.2em; filter: grayscale(1) sepia(1) hue-rotate(65deg) saturate(4); }
     .mission-text { display: flex; flex-direction: column; }
-    .mission-text small { color: #555; }
-    /* I6: team progress */
-    .mission-progress { max-width: 480px; margin: 0.5em auto; text-align: center; font-weight: bold; }
-    .mission-progress-bar { height: 10px; border-radius: 5px; background: #ddd; overflow: hidden; margin-top: 4px; }
-    .mission-progress-fill { height: 100%; width: 0; background: #2e7d32; transition: width 0.4s; }
-    /* I5: a mission being played covers the page (below the death and game-over screens) */
+    .mission-text b { font-weight: 400; }
+    .mission-text small { color: var(--term-fg-dim); }
+
+    #mission-list:empty, #player-list:empty { display: none; }
+
+    /* Other players */
+    #player-list li::before { content: '> '; color: var(--term-fg-dim); }
+
+    /* Full-screen CRT moments: killed, game over */
+    #dead, #game-over {
+      position: fixed; inset: 0; z-index: 1000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 0.4em; padding: 1em; text-align: center;
+      background: var(--term-bg);
+      font: 52px/1.05 var(--term-font);
+      text-transform: uppercase;
+    }
+    #dead { color: var(--term-danger); }
+    #dead small { font: 15px/1.5 var(--term-font-text); text-transform: none; margin-top: 1em; color: var(--term-fg-dim); }
+    #game-over { z-index: 1100; color: var(--term-fg-dim); }
+    #game-over[data-outcome="victory"] { color: var(--term-fg); }
+    #game-over[data-outcome="defeat"] { color: var(--term-danger); }
+    #game-over-title { font-size: 64px; }
+    #game-over-winner { font-size: 32px; }
+    #game-over small { font: 15px/1.5 var(--term-font-text); text-transform: none; }
+    #game-over small:last-child { margin-top: 1.2em; color: var(--term-fg-dim); }
+    .crt#dead span, .crt#game-over > span {
+      text-shadow: -2px 0 var(--crt-split-r), 2px 0 var(--crt-split-b), 0 0 14px color-mix(in srgb, currentColor 60%, transparent);
+    }
+
+    /* Notification: a terminal line dropping in at the top */
+    #toast {
+      position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 1200;
+      padding: 10px 14px;
+      border: 1px solid var(--term-amber);
+      background: var(--term-bg);
+      color: var(--term-amber);
+      font-size: 14px;
+      text-align: center;
+    }
+
+    /* I5: a mission being played covers the page (below the death and game-over screens).
+       It sits outside the terminal, so missions keep their own look. */
     #mission-layer { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column;
                      background: #07111f; color: #e6f1ff; font-family: system-ui, sans-serif;
                      padding: calc(6px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); }
@@ -69,62 +166,80 @@
                     padding: 14px; border-radius: 12px; text-align: center; font-size: 1.4em; font-weight: bold;
                     background: #12432c; border: 1px solid #3dff9a; }
     #mission-done[hidden] { display: none; }
-    body.in-mission { overflow: hidden; }
-    /* Notifications, above everything */
-    #toast { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 1200;
-             padding: 12px 14px; border-radius: 10px; background: #263238; color: #fff; font-weight: bold;
-             text-align: center; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
-    #toast[hidden] { display: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .mission, .mission-progress-fill { transition: none; }
+    }
   </style>
 </head>
 <body>
-  <h1>hello</h1>
-  <p id="status">Enter your name to join</p>
-  <p><small>Your ID: <code id="player-id"></code></small></p>
+  <div class="monitor">
+    <main class="monitor-screen crt term">
+      <h1>hello</h1>
+      <p id="status">Enter your name to join</p>
+      <p id="player-id-line"><small>Your ID: <code id="player-id"></code></small></p>
 
-  <p id="role" hidden></p>
-  <p class="crew-count" hidden></p>
-  <div class="mission-progress" hidden>
-    <span class="mission-progress-label"></span>
-    <div class="mission-progress-bar"><div class="mission-progress-fill"></div></div>
+      <p id="role" hidden></p>
+      <p class="crew-count" hidden></p>
+      <div class="mission-progress" hidden>
+        <span class="mission-progress-label"></span>
+        <div class="mission-progress-bar"><div class="mission-progress-fill"></div></div>
+      </div>
+      <div id="dead" class="crt" hidden><span>☠️<br>You are killed</span><small>Stay quiet until the end of the game</small><small class="crew-count" hidden></small><small class="mission-progress" hidden></small></div>
+
+      <div id="game-over" class="crt" hidden>
+        <span id="game-over-title"></span>
+        <span id="game-over-winner"></span>
+        <small id="game-over-reason"></small>
+        <small id="game-over-imposter"></small>
+        <small>Wait for the host to start a new game</small>
+      </div>
+
+      <div id="badge" hidden>
+        <p id="badge-msg"></p>
+        <p id="badge-error"></p>
+      </div>
+
+      <section id="recover" hidden>
+        <p>A game is in progress. Already playing but your phone lost the game?</p>
+        <button id="recover-btn" type="button">Scan my badge to get back in</button>
+        <p id="recover-msg"></p>
+      </section>
+
+      <section id="scanner" hidden>
+        <p id="cooldown" hidden></p>
+        <button id="scan-open" type="button">Open camera</button>
+        <button id="scan-close" type="button" hidden>Close camera</button>
+        <p id="scan-msg"></p>
+        <!-- playsinline + muted: needed for the video to play inside the page on iPhone -->
+        <video id="scan-video" playsinline muted hidden></video>
+        <p id="scan-result"></p>
+      </section>
+
+      <section id="missions" hidden>
+        <h2>My missions</h2>
+        <ul id="mission-list"></ul>
+      </section>
+
+      <div id="toast" hidden></div>
+
+      <form id="join-form">
+        <span class="term-field"><input id="name" placeholder="Your name" maxlength="20" autocomplete="off" required></span>
+        <button id="join-btn" type="submit">Join</button>
+      </form>
+
+      <section>
+        <h2 id="player-count">Players (0)</h2>
+        <ul id="player-list"></ul>
+      </section>
+    </main>
+    <div class="monitor-foot" aria-hidden="true">
+      <span class="monitor-brand">Polytron PM-80</span>
+      <span class="monitor-led">Power</span>
+    </div>
   </div>
-  <div id="dead" hidden>☠️<br>You are killed<small>Stay quiet until the end of the game</small><small class="crew-count" hidden></small><small class="mission-progress" hidden></small></div>
 
-  <div id="game-over" hidden>
-    <span id="game-over-title"></span>
-    <span id="game-over-winner"></span>
-    <small id="game-over-reason"></small>
-    <small id="game-over-imposter"></small>
-    <small>Wait for the host to start a new game</small>
-  </div>
-
-  <div id="badge" hidden>
-    <p id="badge-msg"></p>
-    <p id="badge-error"></p>
-  </div>
-
-  <section id="recover" hidden>
-    <p>A game is in progress. Already playing but your phone lost the game?</p>
-    <button id="recover-btn" type="button">Scan my badge to get back in</button>
-    <p id="recover-msg"></p>
-  </section>
-
-  <section id="scanner" hidden>
-    <p id="cooldown" hidden></p>
-    <button id="scan-open" type="button">Open camera</button>
-    <button id="scan-close" type="button" hidden>Close camera</button>
-    <p id="scan-msg"></p>
-    <!-- playsinline + muted: needed for the video to play inside the page on iPhone -->
-    <video id="scan-video" playsinline muted hidden></video>
-    <p id="scan-result"></p>
-  </section>
-
-  <section id="missions" hidden>
-    <h2>My missions</h2>
-    <ul id="mission-list"></ul>
-  </section>
-
-  <!-- I5: a mission being played, full screen -->
+  <!-- I5: a mission being played, full screen (outside the terminal: missions keep their own look) -->
   <div id="mission-layer" hidden>
     <div id="mission-top">
       <button id="mission-leave" type="button">✕ Leave</button>
@@ -133,16 +248,6 @@
     <div id="mission-stage"></div>
     <div id="mission-done" hidden>✅ Mission complete</div>
   </div>
-
-  <div id="toast" hidden></div>
-
-  <form id="join-form">
-    <input id="name" placeholder="Your name" maxlength="20" autocomplete="off" required>
-    <button id="join-btn" type="submit">Join</button>
-  </form>
-
-  <h2 id="player-count">Players (0)</h2>
-  <ul id="player-list"></ul>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/vendor/jsQR.js"></script>

@@ -4,86 +4,168 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>amongPolypotes — Host</title>
+  <link rel="stylesheet" href="/crt.css">
   <style>
-    .tabs { display: flex; gap: 0.4em; margin: 1em 0 0.5em; }
-    .tabs button { flex: 1; padding: 0.7em; font-size: 1em; border: 1px solid #999; background: #f2f2f2; border-radius: 6px; }
-    .tabs button[aria-selected="true"] { background: #1565c0; color: #fff; border-color: #1565c0; }
-    .player-list { min-height: 3em; padding-left: 1.2em; }
-    .empty { color: #777; font-style: italic; list-style: none; margin-left: -1.2em; }
-    #game-over { font-size: 1.4em; font-weight: bold; text-align: center; padding: 0.6em;
-                 border-radius: 8px; background: #212121; color: #fff; }
-    #crew-count, #mission-count { font-size: 1.2em; font-weight: bold; text-align: center; }
-    .player-list li { margin: 0.4em 0; }
-    .request { color: #e65100; font-size: 0.9em; }
-    .player-list button { padding: 0.4em 0.9em; font-size: 1em; }
-    #end-btn { width: 100%; padding: 0.9em; font-size: 1.1em; margin-top: 1em; background: #c62828; color: #fff;
-               border: none; border-radius: 6px; }
-    #restart-btn { width: 100%; padding: 0.9em; font-size: 1.1em; margin-top: 1em; background: #2e7d32; color: #fff;
-                   border: none; border-radius: 6px; }
-    #end-form { margin-top: 1em; padding: 0.8em; border: 2px solid #c62828; border-radius: 8px; }
-    #end-form[data-action="restart"] { border-color: #2e7d32; }
-    #end-form input, #end-form button { font-size: 1em; padding: 0.5em; margin: 0.2em 0; }
-    #start-btn { width: 100%; padding: 0.9em; font-size: 1.1em; margin-top: 1em; }
+    /* Host page layout on top of the CRT kit (public/crt.css). */
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 28px 16px;
+      box-sizing: border-box;
+      background: radial-gradient(ellipse at 50% 30%, var(--desk-light), var(--desk) 70%);
+    }
+
+    .monitor-screen { display: flex; flex-direction: column; }
+    #host-panel { flex: 1; }
+
+    h1 { margin-bottom: 0.3em; }
+
+    /* Login */
+    #login-form { display: flex; align-items: center; gap: 1em; flex-wrap: wrap; margin: 0.5em 0 1.5em; }
+    #login-form .term-field { width: min(340px, 100%); }
+
+    /* Console: lists on the left, commands on the right */
+    .console {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+      gap: 28px;
+      align-items: start;
+    }
+    .commands { display: flex; flex-direction: column; gap: 6px; }
+    .commands > button { width: 100%; text-align: left; font-size: 24px; padding-left: 1.7ch; text-indent: -1.4ch; }
+    .commands > button:first-child { margin-top: 0.1em; }
+
+    /* Many players: the list keeps its size and scrolls inside its frame. */
+    .player-list { min-height: 14em; max-height: min(26em, 52vh); overflow-y: auto; overscroll-behavior: contain; }
+    .player-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3em 0.8em; }
+    .empty { color: var(--term-fg-dim); }
+    .empty::before { content: '-- '; }
+    #list-dead li:not(.empty) { color: var(--term-danger); }
+    .request { color: var(--term-amber); font-size: 0.9em; }
+    .player-list button { --btn-color: var(--term-amber); margin-left: auto; font-size: 22px; }
+
+    .commands > #start-btn { font-size: 40px; }
+
+    /* In game */
+    #game-over {
+      margin: 0 0 18px;
+      padding: 0.3em 0.6em;
+      background: var(--term-amber);
+      color: var(--term-ink);
+      font: 34px/1.1 var(--term-font);
+      text-transform: uppercase;
+      text-shadow: none;
+    }
+    .readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-bottom: 18px; border: 1px solid var(--term-line); }
+    .readouts p { margin: 0; padding: 0.25em 0.6em; font: 32px/1.1 var(--term-font); text-transform: uppercase; }
+    .readouts p + p { border-left: 1px solid var(--term-line); }
+    .crt .readouts p { text-shadow: -1px 0 var(--crt-split-r), 1px 0 var(--crt-split-b), 0 0 8px color-mix(in srgb, currentColor 50%, transparent); }
+
+    #end-btn { --btn-color: var(--term-danger); }
+    #end-form { margin-top: 10px; padding: 0.8em; border: 1px solid var(--term-danger); }
+    #end-form[data-action="restart"] { border-color: var(--term-fg); }
+    #end-form[data-action="end"] #end-confirm { --btn-color: var(--term-danger); }
+    #end-text { margin: 0 0 0.8em; font-size: 14px; }
+    #end-form .term-field { width: 100%; margin-bottom: 0.6em; }
+    #end-cancel { --btn-color: var(--term-fg-dim); }
+
+    /* Status line pinned to the bottom of the screen, like console output */
+    .monitor-screen > .term-log { margin-top: auto; }
+    #host-panel { margin-bottom: 28px; }
+
+    /* Tablet and below: one column */
+    @media (max-width: 900px) {
+      body { padding: 16px; }
+      .console { grid-template-columns: 1fr; }
+      .term h1 { font-size: 48px; }
+      .readouts p { font-size: 26px; }
+    }
+    @media (max-width: 560px) {
+      .readouts { grid-template-columns: 1fr; }
+      .readouts p + p { border-left: 0; border-top: 1px solid var(--term-line); }
+    }
   </style>
 </head>
 <body>
-  <h1>Host</h1>
+  <div class="monitor">
+    <main class="monitor-screen crt term">
+      <h1>Host</h1>
 
-  <form id="login-form">
-    <input id="host-code" placeholder="Host code" autocomplete="off" required>
-    <button type="submit">Enter</button>
-  </form>
-  <p id="host-status"></p>
-
-  <section id="host-panel" hidden>
-    <!-- Before the game: badge check-in -->
-    <div id="lobby-view">
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" data-tab="waiting" aria-selected="true">
-          Waiting for scan (<span id="count-waiting">0</span>)
-        </button>
-        <button type="button" role="tab" data-tab="ready" aria-selected="false">
-          Ready (<span id="count-ready">0</span>)
-        </button>
-      </div>
-      <ul id="list-waiting" class="player-list" data-panel="waiting"></ul>
-      <ul id="list-ready" class="player-list" data-panel="ready" hidden></ul>
-
-      <button id="start-btn" type="button">Start game</button>
-    </div>
-
-    <!-- During the game -->
-    <div id="game-view" hidden>
-      <p id="game-over" hidden></p>
-      <p id="crew-count"></p>
-      <p id="mission-count"></p>
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" data-tab="connected" aria-selected="true">
-          Connected (<span id="count-connected">0</span>)
-        </button>
-        <button type="button" role="tab" data-tab="dead" aria-selected="false">
-          Dead (<span id="count-dead">0</span>)
-        </button>
-        <button type="button" role="tab" data-tab="disconnected" aria-selected="false">
-          Disconnected (<span id="count-disconnected">0</span>)
-        </button>
-      </div>
-      <ul id="list-connected" class="player-list" data-panel="connected"></ul>
-      <ul id="list-dead" class="player-list" data-panel="dead" hidden></ul>
-      <ul id="list-disconnected" class="player-list" data-panel="disconnected" hidden></ul>
-
-      <!-- H5: new game with the same players (they scan a badge again). H4: end the game, everyone leaves.
-           During a game both ask for the host code again; after game over, New game goes at once. -->
-      <button id="restart-btn" type="button">New game (same players)</button>
-      <button id="end-btn" type="button">End game (everyone leaves)</button>
-      <form id="end-form" hidden>
-        <p id="end-text"></p>
-        <input id="end-code" placeholder="Host code" autocomplete="off" required>
-        <button id="end-confirm" type="submit"></button>
-        <button id="end-cancel" type="button">Cancel</button>
+      <form id="login-form">
+        <span class="term-field"><input id="host-code" placeholder="Host code" autocomplete="off" required></span>
+        <button type="submit">Enter</button>
       </form>
+
+      <section id="host-panel" hidden>
+        <!-- Before the game: badge check-in -->
+        <div id="lobby-view">
+          <div class="console">
+            <div>
+              <div class="tabs" role="tablist">
+                <button type="button" role="tab" data-tab="waiting" aria-selected="true">
+                  Waiting for scan (<span id="count-waiting">0</span>)
+                </button>
+                <button type="button" role="tab" data-tab="ready" aria-selected="false">
+                  Ready (<span id="count-ready">0</span>)
+                </button>
+              </div>
+              <ul id="list-waiting" class="player-list" data-panel="waiting"></ul>
+              <ul id="list-ready" class="player-list" data-panel="ready" hidden></ul>
+            </div>
+            <div class="commands">
+              <button id="start-btn" type="button">Start game</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- During the game -->
+        <div id="game-view" hidden>
+          <p id="game-over" hidden></p>
+          <div class="readouts">
+            <p id="crew-count"></p>
+            <p id="mission-count"></p>
+          </div>
+          <div class="console">
+            <div>
+              <div class="tabs" role="tablist">
+                <button type="button" role="tab" data-tab="connected" aria-selected="true">
+                  Connected (<span id="count-connected">0</span>)
+                </button>
+                <button type="button" role="tab" data-tab="dead" aria-selected="false">
+                  Dead (<span id="count-dead">0</span>)
+                </button>
+                <button type="button" role="tab" data-tab="disconnected" aria-selected="false">
+                  Disconnected (<span id="count-disconnected">0</span>)
+                </button>
+              </div>
+              <ul id="list-connected" class="player-list" data-panel="connected"></ul>
+              <ul id="list-dead" class="player-list" data-panel="dead" hidden></ul>
+              <ul id="list-disconnected" class="player-list" data-panel="disconnected" hidden></ul>
+            </div>
+
+            <!-- H5: new game with the same players (they scan a badge again). H4: end the game, everyone leaves.
+                 During a game both ask for the host code again; after game over, New game goes at once. -->
+            <div class="commands">
+              <button id="restart-btn" type="button">New game (same players)</button>
+              <button id="end-btn" type="button">End game (everyone leaves)</button>
+              <form id="end-form" hidden>
+                <p id="end-text"></p>
+                <span class="term-field"><input id="end-code" placeholder="Host code" autocomplete="off" required></span>
+                <button id="end-confirm" type="submit"></button>
+                <button id="end-cancel" type="button">Cancel</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="term-log"><p id="host-status"></p></div>
+    </main>
+    <div class="monitor-foot" aria-hidden="true">
+      <span class="monitor-brand">Polytron PM-80</span>
+      <span class="monitor-led">Power</span>
     </div>
-  </section>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="/host.js"></script>

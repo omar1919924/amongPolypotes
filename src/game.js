@@ -208,6 +208,20 @@ export function importGame(data) {
   activeMission = new Map(Object.entries(data?.activeMission ?? {}));
 }
 
+// G3: a recovery gave this player a new playerId; their role, death and missions follow them.
+export function changeGamePlayerId(oldId, newId) {
+  if (imposterPlayerId === oldId) imposterPlayerId = newId;
+  for (const set of [participants, dead]) {
+    if (set.delete(oldId)) set.add(newId);
+  }
+  for (const map of [missions, activeMission]) {
+    if (map.has(oldId)) {
+      map.set(newId, map.get(oldId));
+      map.delete(oldId);
+    }
+  }
+}
+
 // 'imposter' or 'crewmate' for someone in the current game, otherwise null.
 export function getRoleOf(playerId) {
   if (!participants.has(playerId)) return null;

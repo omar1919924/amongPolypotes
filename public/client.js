@@ -1,4 +1,4 @@
-import { getPlayerId, setPlayerId } from './identity.js';
+import { getDeviceKey, getPlayerId, resetPlayerId, setPlayerId } from './identity.js';
 import { initRecover, setRecoverVisible, showRecoverMessage } from './recover.js';
 import { renderPlayerList } from './playerList.js';
 import { showRole } from './role.js';
@@ -18,7 +18,7 @@ const playerId = getPlayerId();
 
 // `io` comes from /socket.io/socket.io.js, which Socket.IO serves automatically.
 // `auth` is sent to the server with every (re)connection.
-const socket = io({ auth: { playerId } });
+const socket = io({ auth: { playerId, deviceKey: getDeviceKey() } });
 
 const statusEl = document.getElementById('status');
 const scanResultEl = document.getElementById('scan-result');
@@ -154,6 +154,26 @@ socket.on('recovered', ({ playerId }) => {
   }
   location.reload();
 });
+
+// One player = one device: this player is used on another device (second device with the same ID,
+// or the host accepted this badge on another phone). This page drops the ID and reloads as a new
+// phone; the note survives the reload so the player knows why.
+const MOVED_KEY = 'badgeMoved';
+socket.on('badge_moved', () => {
+  try {
+    sessionStorage.setItem(MOVED_KEY, '1');
+  } catch {}
+  if (resetPlayerId()) location.reload();
+});
+try {
+  if (sessionStorage.getItem(MOVED_KEY)) {
+    sessionStorage.removeItem(MOVED_KEY);
+    // The recover box only shows during a game, so in the lobby the note goes in the status line.
+    const note = 'This player is already used on another device. Ask the host if that is wrong.';
+    showRecoverMessage(note);
+    statusEl.textContent = note;
+  }
+} catch {}
 
 // --- Scanning --------------------------------------------------------------
 

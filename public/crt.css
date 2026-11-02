@@ -1,0 +1,409 @@
+/* CRT kit — a retro green-phosphor terminal look, reusable on any page.
+   Three layers, usable together or apart:
+     .monitor   plastic bezel around a .monitor-screen, with .monitor-foot (brand + power LED)
+     .crt       screen effects: scanlines, vignette, glass glare, flicker, phosphor glow, RGB split
+                on headings. Remove the class to turn every effect off; the terminal look stays.
+     .term      terminal styling for plain elements inside: buttons, tabs, fields, lists, tables,
+                console output. Variants: --btn-color on a button, .term-field around a field,
+                .term-log around a status line.
+   Every color is a variable below: override them on any ancestor to re-theme. */
+
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=VT323&display=swap');
+
+:root {
+  /* Screen */
+  --term-bg: #050a05;
+  --term-fg: #33ff66;
+  --term-fg-dim: #22a847;
+  --term-line: #1a6b30;
+  --term-hover-bg: #0b2210;
+  --term-ink: #050a05; /* text on a lit (inverted) background */
+  --term-amber: #ffb000;
+  --term-danger: #ff4a3a;
+  --term-font: 'VT323', ui-monospace, 'Cascadia Mono', monospace;
+  --term-font-text: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+
+  /* Effects */
+  --crt-scanline: rgb(0 0 0 / 0.3);
+  --crt-vignette: rgb(0 0 0 / 0.85);
+  --crt-glare: rgb(255 255 255 / 0.05);
+  --crt-bloom: rgb(51 255 102 / 0.045);
+  --crt-split-r: rgb(255 40 90 / 0.5);
+  --crt-split-b: rgb(40 150 255 / 0.5);
+
+  /* Bezel */
+  --desk: #141310;
+  --desk-light: #2a2822;
+  --bezel-hi: #e6ddc6;
+  --bezel: #d3c9ae;
+  --bezel-lo: #a89e84;
+  --bezel-recess: #23211c;
+  --bezel-ink: #7a705a;
+  --bezel-highlight: rgb(255 255 255 / 0.55);
+  --bezel-shadow: rgb(0 0 0 / 0.55);
+  --screen-edge: rgb(0 0 0 / 0.9);
+  --led: #4dff7a;
+}
+
+/* Scripts toggle [hidden]; display rules below must never win over it. */
+.term [hidden],
+.monitor [hidden] {
+  display: none !important;
+}
+
+/* ---------- .monitor: the plastic bezel ---------- */
+
+.monitor {
+  position: relative;
+  box-sizing: border-box;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: clamp(14px, 2.6vw, 36px) clamp(14px, 2.6vw, 36px) 0;
+  border-radius: 30px 30px 34px 34px;
+  background: linear-gradient(165deg, var(--bezel-hi), var(--bezel) 40%, var(--bezel-lo));
+  box-shadow:
+    inset 0 2px 0 var(--bezel-highlight),
+    inset 0 -8px 14px -6px var(--bezel-shadow),
+    0 40px 70px -30px var(--bezel-shadow);
+}
+
+.monitor-screen {
+  box-sizing: border-box;
+  min-height: min(680px, calc(100vh - 150px));
+  padding: clamp(18px, 3vw, 40px);
+  border: 12px solid var(--bezel-recess);
+  border-radius: 34px / 42px; /* a touch taller than wide: reads as a curved tube */
+  background: var(--term-bg);
+  box-shadow:
+    0 0 0 1px var(--bezel-lo),
+    0 -2px 0 1px var(--bezel-shadow),
+    0 2px 0 1px var(--bezel-highlight),
+    inset 0 0 70px 14px var(--screen-edge);
+}
+
+.monitor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 12px 8px 16px;
+}
+
+/* Embossed brand plate */
+.monitor-brand {
+  font: 600 13px/1 var(--term-font-text);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--bezel-ink);
+  text-shadow: 0 1px 0 var(--bezel-highlight);
+}
+
+.monitor-led {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  font: 600 10px/1 var(--term-font-text);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--bezel-ink);
+  text-shadow: 0 1px 0 var(--bezel-highlight);
+}
+
+.monitor-led::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--led);
+  box-shadow: 0 0 4px var(--led), 0 0 10px var(--led), inset 0 -1px 2px var(--bezel-shadow);
+  animation: led-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes led-pulse {
+  50% { opacity: 0.55; box-shadow: 0 0 2px var(--led); }
+}
+
+/* ---------- .crt: screen effects (toggle off by removing the class) ---------- */
+
+.crt {
+  position: relative; /* no isolation: fixed overlays inside (z-index) must still stack with the page */
+  overflow: hidden;
+  /* Phosphor glow follows each element's own color (green, amber, red). */
+  text-shadow: 0 0 5px color-mix(in srgb, currentColor 40%, transparent);
+}
+
+/* Scanlines */
+.crt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, var(--crt-scanline) 2px 3px);
+  animation: crt-flicker 7s steps(1) infinite;
+}
+
+/* Curved glass: dark corners + a faint glare */
+.crt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 70% 45% at 30% 18%, var(--crt-glare), transparent 70%),
+    radial-gradient(ellipse 60% 55% at center, var(--crt-bloom), transparent 80%),
+    radial-gradient(ellipse 85% 80% at center, transparent 55%, var(--crt-vignette) 100%);
+}
+
+/* Rare, small brightness dips: alive, never distracting. */
+@keyframes crt-flicker {
+  0%, 100% { opacity: 1; }
+  31% { opacity: 0.75; }
+  32% { opacity: 1; }
+  64% { opacity: 0.85; }
+  65% { opacity: 1; }
+}
+
+.crt :is(h1, h2, h3, .crt-split) {
+  text-shadow:
+    -1.5px 0 var(--crt-split-r),
+    1.5px 0 var(--crt-split-b),
+    0 0 10px color-mix(in srgb, currentColor 55%, transparent);
+}
+
+/* ---------- .term: terminal elements ---------- */
+
+.term {
+  color: var(--term-fg);
+  background: var(--term-bg);
+  font: 16px/1.5 var(--term-font-text);
+  caret-color: var(--term-fg);
+}
+
+.term ::selection {
+  background: var(--term-fg);
+  color: var(--term-ink);
+}
+
+.term :is(h1, h2, h3) {
+  margin: 0 0 0.4em;
+  font-family: var(--term-font);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.term h1 { font-size: 64px; }
+.term h2 { font-size: 36px; }
+.term h3 { font-size: 28px; }
+
+/* Buttons are commands: [ START ]. Set --btn-color for amber / red commands. */
+.term button {
+  --btn: var(--btn-color, var(--term-fg));
+  margin: 0;
+  padding: 0.12em 0.35em;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--btn);
+  font: 26px/1.1 var(--term-font);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: inherit;
+  cursor: pointer;
+}
+.term button::before { content: '[ '; }
+.term button::after { content: ' ]'; }
+
+.term button:is(:hover, :active, :focus-visible):not(:disabled) {
+  background: var(--btn);
+  color: var(--term-ink);
+  text-shadow: none;
+}
+.term button:focus-visible {
+  outline: 1px solid var(--btn);
+  outline-offset: 3px;
+}
+.term button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.term button:disabled {
+  color: var(--term-fg-dim);
+  cursor: not-allowed;
+}
+
+/* Tabs: a row of switches on top of their panel; the open one is lit. */
+.term [role='tablist'] {
+  display: flex;
+  border: 1px solid var(--term-line);
+  border-bottom: 0;
+}
+.term [role='tab'] {
+  flex: 1;
+  padding: 0.3em 0.5em;
+  color: var(--term-fg-dim);
+  font-size: 23px;
+  text-align: center;
+  white-space: nowrap;
+}
+.term [role='tab'] + [role='tab'] { border-left: 1px solid var(--term-line); }
+.term [role='tab']::before,
+.term [role='tab']::after { content: none; }
+.term [role='tab']:hover:not([aria-selected='true']) {
+  background: var(--term-hover-bg);
+  color: var(--term-fg);
+}
+.term [role='tab'][aria-selected='true'] {
+  background: var(--term-fg);
+  color: var(--term-ink);
+  text-shadow: none;
+}
+.term [role='tab']:focus-visible { outline-offset: -4px; outline-color: var(--term-ink); }
+
+/* Fields: underline only, like a line you type on. */
+.term :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.1em 0.2em;
+  border: 0;
+  border-bottom: 1px solid var(--term-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--term-fg);
+  font: 26px/1.2 var(--term-font);
+  letter-spacing: 0.04em;
+  text-shadow: inherit;
+  caret-shape: block;
+  appearance: none;
+}
+.term :is(input, select, textarea):focus {
+  outline: none;
+  border-bottom-color: var(--term-fg);
+  background: var(--term-hover-bg);
+}
+.term ::placeholder {
+  color: var(--term-fg-dim);
+  opacity: 1;
+  text-transform: uppercase;
+}
+.term select option { background: var(--term-bg); color: var(--term-fg); }
+.term textarea { font: 16px/1.5 var(--term-font-text); resize: vertical; }
+
+/* Wrap a field in .term-field for a "> " prompt and a blinking _ cursor while it waits for input.
+   (Inputs can't carry pseudo-elements, so the wrapper draws them.) Change the prompt with --field-prompt. */
+.term-field {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.35em;
+  font: 26px/1.2 var(--term-font);
+}
+.term-field::before {
+  content: var(--field-prompt, '>');
+  grid-area: 1 / 1;
+  color: var(--term-fg-dim);
+}
+.term-field > :is(input, select, textarea) { grid-area: 1 / 2; width: 100%; }
+.term-field::after {
+  content: '_';
+  grid-area: 1 / 2;
+  justify-self: start;
+  padding-left: 0.2em;
+  pointer-events: none;
+  animation: term-blink 1.05s steps(1) infinite;
+}
+.term-field > input:placeholder-shown { text-indent: 2ch; }
+.term-field:has(> input:focus)::after,
+.term-field:has(> input:not(:placeholder-shown))::after { visibility: hidden; }
+.term-field:has(> input:focus) > input:placeholder-shown { text-indent: 0; }
+.term-field:has(> select)::after { content: '▾'; justify-self: end; padding-right: 0.2em; animation: none; }
+.term-field:has(> textarea) { align-items: start; }
+.term-field:has(> textarea)::after { content: none; }
+
+@keyframes term-blink {
+  50% { opacity: 0; }
+}
+
+/* Lists: one boxed row per item. */
+.term :is(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--term-line);
+}
+.term li {
+  padding: 0.5em 0.9em;
+  border-top: 1px solid var(--term-line);
+  font-variant-numeric: tabular-nums;
+}
+.term li:first-child { border-top: 0; }
+
+/* Scrollbars: a thin green rail. */
+.term,
+.term * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--term-fg-dim) transparent;
+}
+.term ::-webkit-scrollbar { width: 10px; height: 10px; }
+.term ::-webkit-scrollbar-track { background: transparent; border-left: 1px solid var(--term-line); }
+.term ::-webkit-scrollbar-thumb { background: var(--term-fg-dim); border: 2px solid var(--term-bg); }
+.term ::-webkit-scrollbar-thumb:hover { background: var(--term-fg); }
+
+/* Tables: thin green grid, aligned numbers. */
+.term table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.term :is(th, td) {
+  padding: 0.4em 0.8em;
+  border: 1px solid var(--term-line);
+  text-align: left;
+  vertical-align: top;
+}
+.term th {
+  font: 22px/1.1 var(--term-font);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--term-fg-dim);
+}
+
+/* Console output: pre, output, or a .term-log wrapper around a status line. */
+.term :is(pre, output, .term-log) {
+  font: 15px/1.6 var(--term-font-text);
+  white-space: pre-wrap;
+}
+.term-log {
+  display: flex;
+  gap: 0.8ch;
+  padding: 0.5em 0.9em;
+  border-top: 1px solid var(--term-line);
+  color: var(--term-fg);
+}
+.term-log::before {
+  content: var(--log-prompt, '$');
+  color: var(--term-fg-dim);
+}
+.term-log > * { margin: 0; }
+.term-log > :empty::before {
+  content: var(--log-idle, 'ready');
+  color: var(--term-fg-dim);
+}
+
+/* Status colors for any element. */
+.term .is-warn { color: var(--term-amber); --btn-color: var(--term-amber); }
+.term .is-danger { color: var(--term-danger); --btn-color: var(--term-danger); }
+.term .is-dim { color: var(--term-fg-dim); }
+
+/* ---------- Motion off on request ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .crt::before,
+  .monitor-led::after,
+  .term-field::after {
+    animation: none;
+  }
+  .term button:active:not(:disabled) { transform: none; }
+}

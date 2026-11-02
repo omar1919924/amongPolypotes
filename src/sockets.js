@@ -2,6 +2,7 @@ import {
   addPlayer,
   claimBadge,
   clearBadges,
+  checkDevice,
   cleanPlayerId,
   clearPlayers,
   exportPlayers,
@@ -38,7 +39,7 @@ import {
 } from './game.js';
 import { writeSave } from './save.js';
 import { markOffline, markOnline } from './presence.js';
-import { approveRecovery, clearRecoveries, dropRequestsFrom, requestRecovery } from './recovery.js';
+import { approveRecovery, clearRecoveries, dropRequestsFrom, isRetired, requestRecovery } from './recovery.js';
 import { getHostGameView } from './hostGame.js';
 import { findMission, getMissionCatalog } from './missionCatalog.js';
 import { findMissionByToken, getLocation } from './missionCodes.js';
@@ -51,9 +52,23 @@ const HOSTS_ROOM = 'hosts';
 
 export function registerSocketHandlers(io) {
   io.on('connection', (socket) => {
-    // The client sends its stored playerId in the connection handshake.
+    // The client sends its stored playerId and its browser's deviceKey in the connection handshake.
     socket.data.playerId = cleanPlayerId(socket.handshake.auth?.playerId);
+    socket.data.deviceKey = cleanPlayerId(socket.handshake.auth?.deviceKey);
     console.log('client connected', socket.id, 'playerId:', socket.data.playerId);
+    // One player = one device. Refused: the old phone after an accepted recovery (retired ID),
+    // or a second device using the same playerId. It becomes an unknown phone; the page drops the ID.
+    if (socket.data.playerId) {
+      const device = isRetired(socket.data.playerId)
+        ? { ok: false }
+        : checkDevice(socket.data.playerId, socket.data.deviceKey);
+      if (device.locked) saveGame();
+      if (!device.ok) {
+        console.log(`[${socket.data.playerId}] refused: already used on another device (socket ${socket.id})`);
+        socket.data.playerId = null;
+        socket.emit('badge_moved');
+      }
+    }
     if (socket.data.playerId) {
       socket.join(playerRoom(socket.data.playerId));
       markOnline(socket.data.playerId);
@@ -189,7 +204,10 @@ function handleJoin(io, socket, name, reply) {
     return respond(check);
   }
 
-  const { player, error } = addPlayer(playerId, socket.id, name, { allowRename: canRename() });
+  const { player, error } = addPlayer(playerId, socket.id, name, {
+    allowRename: canRename(),
+    deviceKey: socket.data.deviceKey, // a new player is locked to this browser
+  });
   if (error) {
     console.log(`join rejected (${error}) for [${playerId}]`);
     return respond({ ok: false, error });
@@ -424,8 +442,11 @@ function handleApproveRecovery(io, socket, data, reply) {
     return respond(result);
   }
   console.log(`recovery accepted: ${result.player.name} (badge #${result.player.badgeNumber})`);
-  // Only the phone that asked gets the playerId; it saves it and reloads (then G1 does the rest).
-  io.to(result.socketId).emit('recovered', { playerId: result.player.playerId });
+  // Only the phone that asked gets the new playerId; it saves it and reloads (then G1 does the rest).
+  // The old ID is retired, so the old phone can't come back with it: one badge, one phone.
+  // (No old page to kick here: Accept is refused while the old phone is connected.)
+  io.to(result.socketId).emit('recovered', { playerId: result.newId });
+  saveGame();
   respond({ ok: true, message: `${result.player.name} is back in the game` });
 }
 
