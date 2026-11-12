@@ -10,6 +10,8 @@ import { loadMissionCodes } from './src/missionCodes.js';
 import { loadSave, SAVE_FILE } from './src/save.js';
 import { importPlayers } from './src/players.js';
 import { importGame } from './src/game.js';
+import { importMeeting } from './src/meeting.js';
+import { startTicker } from './src/ticker.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -35,9 +37,11 @@ const save = loadSave();
 if (save) {
   importPlayers(save.players);
   importGame(save.game);
+  importMeeting(save.meeting);
 }
 
 registerSocketHandlers(io);
+startTicker(io); // J1: ends the game when the clock runs out; J2: ends a meeting when its time is up
 
 httpServer.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);

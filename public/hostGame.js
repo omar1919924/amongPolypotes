@@ -2,11 +2,16 @@
 // G3: a disconnected player who scanned their badge on a new phone gets an Accept button.
 
 import { fillList, setCount } from './hostTabs.js';
+import { hideGameClock, showGameClock } from './gameClock.js';
 
-// game: { connected, dead, disconnected, crewmates, missions, result } — entries { name, badgeNumber,
-// recoveryRequested? }, crewmates = { alive, total }, result = { winner, reason } once over (H2).
+// game: { connected, dead, disconnected, crewmates, missions, clock, result } — entries { name, badgeNumber,
+// recoveryRequested? }, crewmates = { alive, total }, clock = { leftMs, running } (J1),
+// result = { winner, reason } once over (H2).
 // onAccept(badgeNumber) is called when the host presses Accept.
-export function renderHostGame({ connected, dead, disconnected, crewmates, missions, result }, onAccept) {
+export function renderHostGame({ connected, dead, disconnected, crewmates, missions, clock, result }, onAccept) {
+  // J1: the countdown, until the game is over.
+  if (result || !clock) hideGameClock();
+  else showGameClock(clock);
   const overEl = document.getElementById('game-over');
   overEl.hidden = !result;
   if (result) {

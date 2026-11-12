@@ -3,11 +3,13 @@
 
 import { getPlayers } from './players.js';
 import { countAliveCrewmates, getGameState, getResult, isDead, isParticipant, missionProgress } from './game.js';
+import { clockView } from './clock.js';
 import { isOnline } from './presence.js';
 import { hasRequest } from './recovery.js';
 
-// null in the lobby, otherwise { connected, dead, disconnected, crewmates, missions, result } (lists
-// sorted by badge number; crewmates = { alive, total }; missions = { done, total } (I6); result = { winner, reason } once over, else null).
+// null in the lobby, otherwise { connected, dead, disconnected, crewmates, missions, clock, result } (lists
+// sorted by badge number; crewmates = { alive, total }; missions = { done, total } (I6); clock = { leftMs, running } (J1);
+// result = { winner, reason } once over, else null).
 // Disconnected entries say whether someone scanned their badge to come back (recoveryRequested).
 export function getHostGameView() {
   if (getGameState() === 'lobby') return null;
@@ -18,6 +20,7 @@ export function getHostGameView() {
     disconnected: [],
     crewmates: countAliveCrewmates(),
     missions: missionProgress(),
+    clock: clockView(), // J1: { leftMs, running }
     result: getResult(),
   };
   const inGame = getPlayers()

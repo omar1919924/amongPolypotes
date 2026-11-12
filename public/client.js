@@ -8,6 +8,19 @@ import { showDead } from './death.js';
 import { initJoinForm, showJoined } from './join.js';
 import { startCooldown, stopCooldown } from './cooldown.js';
 import { showCrewCount } from './crewCount.js';
+import { hideGameClock, showGameClock } from './gameClock.js';
+import {
+  hideMeeting,
+  hideMeetingResult,
+  initMeeting,
+  setDeadMeetingLine,
+  setMeetingButton,
+  setMeetingButtonVisible,
+  showDeadMeetingResult,
+  showMeeting,
+  showMeetingResult,
+  updateMeeting,
+} from './meeting.js';
 import { showGameOver } from './gameOver.js';
 import { highlightMission, setMissionsVisible, showMissions } from './missionList.js';
 import { showMissionProgress } from './missionProgress.js';
@@ -29,8 +42,10 @@ document.getElementById('player-id').textContent = playerId;
 let scanMode = 'checkin';
 let myName = ''; // stays '' until the server knows this phone as a player
 let myRole = null; // 'imposter' / 'crewmate' / 'spectator' during or after a game
+let myBadge = null; // my badge number once scanned (J3: to find my own vote in the table)
 let dead = false;
 let gameState = 'lobby';
+let inMeeting = false; // J2: an emergency meeting is on (no scanner, no missions)
 
 socket.on('connect', () => socket.emit('ping'));
 socket.on('pong', () => console.log('pong')); // connection check (A3), kept out of the page
@@ -43,6 +58,7 @@ socket.on('player_list', renderPlayerList);
 // { name, badgeNumber, role, cooldownLeftMs? } — role is null in the lobby.
 function applyPlayerState({ name, badgeNumber, role, cooldownLeftMs }) {
   myName = name;
+  myBadge = badgeNumber ?? null;
   setRecoverVisible(false);
   statusEl.textContent = `Joined as ${name}`;
   showBadgeStatus(badgeNumber);
@@ -63,8 +79,14 @@ function applyRole(role) {
   showRole({ role });
   scanMode = 'game';
   showJoined(myName, { canChangeName: false });
-  setScannerVisible(role !== 'spectator' && !dead);
+  setScannerVisible(canPlay());
   setMissionsVisible(role !== 'spectator' && !dead);
+  setMeetingButtonVisible(canPlay());
+}
+
+// In the game, alive, and no meeting going on: the scanner and the emergency button are usable.
+function canPlay() {
+  return (myRole === 'imposter' || myRole === 'crewmate') && !dead && !inMeeting && gameState !== 'over';
 }
 
 // G1: after a reload/reconnect, the server recognizes us and sends our state back.
@@ -75,6 +97,67 @@ socket.on('role', ({ role }) => applyRole(role));
 
 // H1: how many crewmates are still alive (on start, after each kill, on reconnect).
 socket.on('crew_count', showCrewCount);
+
+// J1: time left before the imposter wins (on start and on connect mid-game).
+socket.on('game_clock', showGameClock);
+
+// J2: my emergency button { inMs, used } (on start, on connect, after each meeting).
+socket.on('meeting_button', setMeetingButton);
+initMeeting({
+  onCall: () => {
+    socket.emit('call_meeting', null, (res) => {
+      if (!res.ok) notify(`❌ ${res.error}`);
+    });
+  },
+  // J3: target = a badge number or 'skip'. onRefused() gives the vote buttons back.
+  onVote: (target, onRefused) => {
+    socket.emit('cast_vote', { target }, (res) => {
+      if (res.ok) return;
+      notify(`❌ ${res.error}`);
+      onRefused();
+    });
+  },
+});
+
+// J2/J3: someone called an emergency meeting: everything stops until it ends. Living players get
+// the vote table; dead players keep their death screen, with one line about it.
+// Also sent on connect while a meeting is on (meeting_started, or meeting_reveal once voting is over).
+function enterMeeting(meeting) {
+  const firstTime = !inMeeting;
+  inMeeting = true;
+  if (firstTime) {
+    closeMission();
+    setScannerVisible(false); // also turns the camera off
+    setMeetingButtonVisible(false);
+  }
+  const inGame = myRole === 'imposter' || myRole === 'crewmate';
+  if (!inGame) return; // spectators and unknown phones: nothing to do
+  if (dead) {
+    setDeadMeetingLine(meeting.phase === 'reveal' ? '🚨 Meeting: the votes are in…' : '🚨 Emergency meeting in progress');
+  } else if (firstTime) {
+    showMeeting(meeting, { badgeNumber: myBadge, canVote: true });
+  } else {
+    updateMeeting(meeting);
+  }
+}
+
+socket.on('meeting_started', enterMeeting);
+socket.on('meeting_votes', enterMeeting); // J3: someone voted: the table updates on every phone
+socket.on('meeting_reveal', enterMeeting); // J3: voting over: the table freezes, result in 10 s
+
+// J3: the result. Sent before you_died, so an ejected player sees it, then their death screen.
+socket.on('meeting_ended', (result) => {
+  inMeeting = false;
+  hideMeeting();
+  const inGame = myRole === 'imposter' || myRole === 'crewmate';
+  if (dead) showDeadMeetingResult(result);
+  else if (inGame) showMeetingResult(result);
+  setScannerVisible(canPlay());
+  setMeetingButtonVisible(canPlay());
+});
+
+// J2: the kill cooldown was frozen during the meeting: restart the imposter's countdown.
+socket.on('kill_cooldown', ({ cooldownLeftMs }) => startCooldown(cooldownLeftMs));
 
 // I4: my own mission list (on start, on connect, after a change). I6: the team progress.
 socket.on('my_missions', showMissions);
@@ -90,6 +173,11 @@ socket.on('mission_added', ({ id, title, location }) => {
 socket.on('game_over', (result) => {
   closeMission();
   stopCooldown();
+  hideGameClock();
+  hideMeeting();
+  hideMeetingResult();
+  setDeadMeetingLine(null);
+  setMeetingButtonVisible(false);
   setScannerVisible(false); // also turns the camera off
   showGameOver(result, myRole);
 });
@@ -107,6 +195,7 @@ socket.on('you_died', (data) => {
   setMissionsVisible(false);
   stopCooldown();
   showDead(data);
+  setMeetingButtonVisible(false);
   setScannerVisible(false); // also turns the camera off
 });
 
@@ -190,6 +279,7 @@ function onCheckinScan(token) {
   showBadgeError('Checking badge…');
   socket.emit('claim_badge', token, (res) => {
     if (res.ok) {
+      myBadge = res.badgeNumber;
       showBadgeStatus(res.badgeNumber);
       setScannerVisible(false);
     } else {

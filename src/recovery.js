@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { getPlayers, findPlayerByToken, changePlayerId } from './players.js';
 import { getGameState, isAlive, changeGamePlayerId } from './game.js';
+import { changeMeetingPlayerId } from './meeting.js';
 import { isOnline } from './presence.js';
 
 const requests = new Map(); // playerId asked for -> socket.id of the phone asking
@@ -44,6 +45,7 @@ export function approveRecovery(badgeNumber) {
   const newId = randomUUID();
   changePlayerId(oldId, newId);
   changeGamePlayerId(oldId, newId);
+  changeMeetingPlayerId(oldId, newId);
   retired.add(oldId);
   return { ok: true, player, socketId, newId };
 }

@@ -59,6 +59,10 @@
     .readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-bottom: 18px; border: 1px solid var(--term-line); }
     .readouts p { margin: 0; padding: 0.25em 0.6em; font: 32px/1.1 var(--term-font); text-transform: uppercase; }
     .readouts p + p { border-left: 1px solid var(--term-line); }
+    /* J1: the clock is a full-width row above the two counters */
+    .readouts .game-clock { grid-column: 1 / -1; border-bottom: 1px solid var(--term-line); font-variant-numeric: tabular-nums; }
+    .readouts .game-clock + p { border-left: 0; }
+    .readouts .game-clock[data-low="yes"] { color: var(--term-danger); }
     .crt .readouts p { text-shadow: -1px 0 var(--crt-split-r), 1px 0 var(--crt-split-b), 0 0 8px color-mix(in srgb, currentColor 50%, transparent); }
 
     #end-btn { --btn-color: var(--term-danger); }
@@ -83,6 +87,7 @@
     @media (max-width: 560px) {
       .readouts { grid-template-columns: 1fr; }
       .readouts p + p { border-left: 0; border-top: 1px solid var(--term-line); }
+      .readouts .game-clock + p { border-top: 0; }
     }
   </style>
 </head>
@@ -122,6 +127,7 @@
         <div id="game-view" hidden>
           <p id="game-over" hidden></p>
           <div class="readouts">
+            <p class="game-clock" hidden></p>
             <p id="crew-count"></p>
             <p id="mission-count"></p>
           </div>

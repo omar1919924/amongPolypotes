@@ -5,9 +5,7 @@ import {
   checkDevice,
   cleanPlayerId,
   clearPlayers,
-  exportPlayers,
   findPlayerByToken,
-  getHostLobby,
   getPlayer,
   getPlayers,
   getPublicPlayerList,
@@ -22,13 +20,10 @@ import {
   cooldownLeftMs,
   checkGameOver,
   countAliveCrewmates,
-  exportGame,
   finishMission,
-  getMissionsOf,
   missionProgress,
   startMission,
   getGameState,
-  getImposterId,
   getResult,
   resetGame,
   getRoleOf,
@@ -37,18 +32,27 @@ import {
   startGame,
   tryKill,
 } from './game.js';
-import { writeSave } from './save.js';
 import { markOffline, markOnline } from './presence.js';
 import { approveRecovery, clearRecoveries, dropRequestsFrom, isRetired, requestRecovery } from './recovery.js';
-import { getHostGameView } from './hostGame.js';
+import { resetMeeting } from './meeting.js';
+import { registerMeetingHandlers, sendMeetingButtons, sendMeetingState } from './meetingSockets.js';
 import { findMission, getMissionCatalog } from './missionCatalog.js';
-import { findMissionByToken, getLocation } from './missionCodes.js';
-
-// Private "room" per player: every connection with this playerId joins it,
-// so a message sent there reaches that player only (even after a refresh).
-const playerRoom = (playerId) => `player:${playerId}`;
-// Host pages that entered the right host code.
-const HOSTS_ROOM = 'hosts';
+import { findMissionByToken } from './missionCodes.js';
+import {
+  announceDeath,
+  broadcastHostView,
+  endGame,
+  gameOverInfo,
+  HOSTS_ROOM,
+  playerRoom,
+  replier,
+  saveGame,
+  sendCrewCount,
+  sendGameClock,
+  sendHostView,
+  sendMissionProgress,
+  sendMyMissions,
+} from './emit.js';
 
 export function registerSocketHandlers(io) {
   io.on('connection', (socket) => {
@@ -81,6 +85,8 @@ export function registerSocketHandlers(io) {
     socket.emit('game_state', { state: getGameState() });
     // H1: during a game, every page shows how many crewmates are still alive.
     if (getGameState() !== 'lobby') sendCrewCount(socket);
+    // J1: and how much time is left.
+    if (getGameState() === 'playing') sendGameClock(socket);
 
     // G1: a known player (page reload, reconnect) gets their name, badge and role back,
     // without having to join again.
@@ -95,6 +101,10 @@ export function registerSocketHandlers(io) {
     // H2/H3: a page opened after the end still gets the result screen. Sent after
     // welcome_back, so the page already knows its role (victory or defeat).
     if (getResult()) socket.emit('game_over', gameOverInfo());
+
+    // J2: the player's emergency button, and the meeting if one is on. Sent after you_died,
+    // so the page already knows whether it is dead.
+    sendMeetingState(socket, socket.data.playerId);
 
     // I4/I6: during a game, the player's own mission list and the team progress.
     if (getGameState() !== 'lobby') {
@@ -113,12 +123,10 @@ export function registerSocketHandlers(io) {
     socket.on('restart_game', (data, reply) => handleRestartGame(io, socket, data, reply));
     socket.on('recover_request', (token, reply) => handleRecoverRequest(io, socket, token, reply));
     socket.on('approve_recovery', (data, reply) => handleApproveRecovery(io, socket, data, reply));
+    registerMeetingHandlers(io, socket);
     socket.on('disconnect', () => handleDisconnect(io, socket));
   });
 }
-
-// Socket.IO acknowledgement callback, or a no-op if the client didn't pass one.
-const replier = (reply) => (typeof reply === 'function' ? reply : () => {});
 
 // What a player's own page needs: { name, badgeNumber, role }, or null if unknown.
 // role: null in the lobby; during (or after) a game 'imposter' / 'crewmate', or 'spectator' if not in it.
@@ -131,52 +139,9 @@ function playerStateFor(playerId) {
   return { ...player, role, ...(cooldown > 0 && { cooldownLeftMs: cooldown }) };
 }
 
-// G2: called after every change, so a server restart picks up where the game was.
-// A failed write is logged but doesn't stop the game.
-function saveGame() {
-  try {
-    writeSave({ players: exportPlayers(), game: exportGame() });
-  } catch (err) {
-    console.error('Could not save the game:', err.message);
-  }
-}
-
 // `target` is one socket, or `io` to send to everyone.
 function sendPlayerList(target) {
   target.emit('player_list', getPublicPlayerList());
-}
-
-// H1: { alive, total } crewmates. `target` is one socket, or `io` to send to everyone.
-function sendCrewCount(target) {
-  target.emit('crew_count', countAliveCrewmates());
-}
-
-// I4: the player's own missions, with what the phone needs to show them:
-// [{ id, title, major, location, done }]. `target` is a socket or a player room.
-function sendMyMissions(target, playerId) {
-  target.emit('my_missions', getMissionsOf(playerId).map((m) => missionInfo(m.id, m.done)));
-}
-
-function missionInfo(id, done = false) {
-  const mission = findMission(id);
-  return { id, title: mission?.title ?? id, major: mission?.major ?? '', location: getLocation(id), done };
-}
-
-// I6: team progress { done, total }. `target` is one socket, or `io` to send to everyone.
-function sendMissionProgress(target) {
-  target.emit('mission_progress', missionProgress());
-}
-
-// What the host page shows: the lobby tabs, and during a game the
-// connected / dead / disconnected tabs (host_game is null in the lobby).
-// `target` is one host socket (right after it logs in), or `io` for every logged-in host page.
-function sendHostView(target) {
-  target.emit('host_lobby', getHostLobby());
-  target.emit('host_game', getHostGameView());
-}
-
-function broadcastHostView(io) {
-  sendHostView(io.to(HOSTS_ROOM));
 }
 
 // Each player gets only their own role. Players who didn't scan a badge sit this game out.
@@ -273,19 +238,8 @@ function handleGameScan(io, socket, text, reply) {
   console.log(`KILL: [${scannerId}] killed ${target.name} (badge #${target.badgeNumber})`);
   const over = checkGameOver(); // H2: this kill may end the game
   saveGame();
-  io.to(playerRoom(target.playerId)).emit('you_died');
-  const crew = countAliveCrewmates();
-  console.log(`${crew.alive}/${crew.total} crewmates still alive`);
-  sendCrewCount(io);
-  // I7: the victim's unfinished missions moved to other players: tell each one.
-  for (const { playerId, missionId: added } of result.added) {
-    console.log(`mission ${added} moved to [${playerId}]`);
-    io.to(playerRoom(playerId)).emit('mission_added', missionInfo(added));
-  }
-  for (const playerId of new Set(result.added.map((a) => a.playerId))) {
-    sendMyMissions(io.to(playerRoom(playerId)), playerId);
-  }
-  sendMissionProgress(io);
+  // I7: the victim's unfinished missions moved to other players: each one is told.
+  announceDeath(io, target.playerId, result.added);
   if (over) endGame(io, over);
   broadcastHostView(io); // G3: the victim moves to the host's Dead tab
   // No cooldown to show once the game is over.
@@ -311,18 +265,6 @@ function handleMissionDone(io, socket, data, reply) {
   sendMissionProgress(io);
   if (over) endGame(io, over);
   broadcastHostView(io);
-}
-
-// H2: tell every page the game is over. (The win/lose screen comes in H3.)
-function endGame(io, result) {
-  console.log(`GAME OVER: ${result.winner === 'imposter' ? 'the imposter wins' : 'the crewmates win'} (${result.reason})`);
-  io.emit('game_state', { state: getGameState() });
-  io.emit('game_over', gameOverInfo());
-}
-
-// H3: the result plus who the imposter was (revealed to everyone at the end).
-function gameOverInfo() {
-  return { ...getResult(), imposterName: getPlayer(getImposterId())?.name ?? null };
 }
 
 function handleHostLogin(socket, data, reply) {
@@ -359,11 +301,14 @@ function handleStartGame(io, socket, data, reply) {
       `Imposter: ${result.imposter.name} [${result.imposter.playerId}]`,
   );
   clearRecoveries();
+  resetMeeting();
   saveGame();
   sendRoles(io);
   io.emit('game_state', { state: getGameState() });
   console.log(`${countAliveCrewmates().total} crewmates at the start`);
   sendCrewCount(io);
+  sendGameClock(io); // J1: the countdown starts on every phone
+  sendMeetingButtons(io); // J2: everyone's emergency button, locked at first
   for (const player of readyPlayers) sendMyMissions(io.to(playerRoom(player.playerId)), player.playerId);
   sendMissionProgress(io);
   broadcastHostView(io); // the host page switches to the in-game tabs
@@ -382,6 +327,7 @@ function handleEndGame(io, socket, data, reply) {
   if (getGameState() === 'lobby') return respond({ ok: false, error: 'No game to end' });
 
   resetGame();
+  resetMeeting();
   clearPlayers();
   clearRecoveries();
   saveGame();
@@ -404,6 +350,7 @@ function handleRestartGame(io, socket, data, reply) {
   if (getGameState() === 'lobby') return respond({ ok: false, error: 'No game to restart' });
 
   resetGame();
+  resetMeeting();
   clearBadges();
   clearRecoveries();
   saveGame();

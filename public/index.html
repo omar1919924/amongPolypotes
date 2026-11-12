@@ -68,6 +68,8 @@
     }
 
     /* Team readouts */
+    p.game-clock { font: 40px/1 var(--term-font); text-transform: uppercase; text-align: center; font-variant-numeric: tabular-nums; }
+    .game-clock[data-low="yes"] { color: var(--term-danger); }
     p.crew-count { font: 28px/1.1 var(--term-font); text-transform: uppercase; text-align: center; }
     .mission-progress { font: 22px/1.1 var(--term-font); text-transform: uppercase; text-align: center; }
     .mission-progress-bar { height: 14px; margin-top: 6px; padding: 2px; border: 1px solid var(--term-fg-dim); }
@@ -118,8 +120,12 @@
     /* Other players */
     #player-list li::before { content: '> '; color: var(--term-fg-dim); }
 
-    /* Full-screen CRT moments: killed, game over */
-    #dead, #game-over {
+    /* J2: emergency button */
+    #meeting-btn { --btn-color: var(--term-danger); font-size: 26px; min-height: 48px; }
+    #meeting-btn:disabled { --btn-color: var(--term-fg-dim); }
+
+    /* Full-screen CRT moments: emergency meeting, meeting result, killed, game over */
+    #dead, #game-over, #meeting, #meeting-result {
       position: fixed; inset: 0; z-index: 1000;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       gap: 0.4em; padding: 1em; text-align: center;
@@ -127,6 +133,35 @@
       font: 52px/1.05 var(--term-font);
       text-transform: uppercase;
     }
+    /* Above a mission being played (900), below the death screen (1000) */
+    #meeting { z-index: 950; color: var(--term-amber); }
+    #meeting small, #meeting-result small { font: 18px/1.5 var(--term-font-text); text-transform: none; }
+    #meeting-time { font-variant-numeric: tabular-nums; }
+    #dead .meeting-line { color: var(--term-amber); }
+
+    /* J3: the meeting scrolls (many players); title at the top instead of centered */
+    #meeting { justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain;
+               padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+    #meeting-title { font-size: 40px; }
+    #meeting-count { color: var(--term-fg-dim); }
+    #meeting-hint { color: var(--term-fg); }
+    #meeting-table { width: min(560px, 100%); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+                     gap: 10px; margin: 0.4em 0; text-align: left; font: 16px/1.4 var(--term-font-text); text-transform: none; }
+    .vote-block { padding: 8px 10px; border: 1px solid var(--term-amber); color: var(--term-amber); }
+    .vote-block.skip { border-style: dashed; color: var(--term-fg-dim); border-color: var(--term-fg-dim); }
+    .vote-block.mine { background: var(--term-hover-bg); outline: 2px solid var(--term-fg); }
+    .vote-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .vote-head b { font-weight: 400; flex: 1 1 auto; word-break: break-word; }
+    .vote-count { font: 24px/1 var(--term-font); color: var(--term-danger); }
+    .vote-head button { --btn-color: var(--term-danger); font-size: 20px; min-height: 40px; width: 100%; }
+    .vote-voters { list-style: none; margin: 6px 0 0; padding: 0; color: var(--term-fg); font-size: 14px; }
+    .vote-voters li::before { content: '> '; color: var(--term-fg-dim); }
+
+    /* J3: the result, over the game (below the death and game-over screens) */
+    #meeting-result { z-index: 960; color: var(--term-amber); }
+    #meeting-result[data-imposter="yes"] { color: var(--term-fg); }
+    #meeting-result-title { font-size: 44px; }
+
     #dead { color: var(--term-danger); }
     #dead small { font: 15px/1.5 var(--term-font-text); text-transform: none; margin-top: 1em; color: var(--term-fg-dim); }
     #game-over { z-index: 1100; color: var(--term-fg-dim); }
@@ -136,7 +171,7 @@
     #game-over-winner { font-size: 32px; }
     #game-over small { font: 15px/1.5 var(--term-font-text); text-transform: none; }
     #game-over small:last-child { margin-top: 1.2em; color: var(--term-fg-dim); }
-    .crt#dead span, .crt#game-over > span {
+    .crt#dead span, .crt#game-over > span, .crt#meeting > span, .crt#meeting-result > span {
       text-shadow: -2px 0 var(--crt-split-r), 2px 0 var(--crt-split-b), 0 0 14px color-mix(in srgb, currentColor 60%, transparent);
     }
 
@@ -180,12 +215,30 @@
       <p id="player-id-line"><small>Your ID: <code id="player-id"></code></small></p>
 
       <p id="role" hidden></p>
+      <p class="game-clock" hidden></p>
       <p class="crew-count" hidden></p>
       <div class="mission-progress" hidden>
         <span class="mission-progress-label"></span>
         <div class="mission-progress-bar"><div class="mission-progress-fill"></div></div>
       </div>
-      <div id="dead" class="crt" hidden><span>☠️<br>You are killed</span><small>Stay quiet until the end of the game</small><small class="crew-count" hidden></small><small class="mission-progress" hidden></small></div>
+      <div id="dead" class="crt" hidden><span>☠️<br>You are killed</span><small>Stay quiet until the end of the game</small><small class="meeting-line" hidden></small><small class="game-clock" hidden></small><small class="crew-count" hidden></small><small class="mission-progress" hidden></small></div>
+
+      <!-- J2/J3: emergency meeting, full screen for the living players (the death screen stays above it).
+           Public vote table: under each living player, who voted against them. -->
+      <div id="meeting" class="crt" hidden>
+        <span id="meeting-title">🚨 Emergency meeting</span>
+        <small id="meeting-caller"></small>
+        <small id="meeting-time"></small>
+        <small id="meeting-count"></small>
+        <div id="meeting-table"></div>
+        <small id="meeting-hint"></small>
+      </div>
+
+      <!-- J3: the meeting's result, a few seconds over the game -->
+      <div id="meeting-result" class="crt" hidden>
+        <span id="meeting-result-title"></span>
+        <small id="meeting-result-text"></small>
+      </div>
 
       <div id="game-over" class="crt" hidden>
         <span id="game-over-title"></span>
@@ -205,6 +258,8 @@
         <button id="recover-btn" type="button">Scan my badge to get back in</button>
         <p id="recover-msg"></p>
       </section>
+
+      <button id="meeting-btn" type="button" hidden></button>
 
       <section id="scanner" hidden>
         <p id="cooldown" hidden></p>
