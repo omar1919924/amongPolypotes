@@ -13,6 +13,11 @@ import { importGame } from './src/game.js';
 import { importMeeting } from './src/meeting.js';
 import { startTicker } from './src/ticker.js';
 
+// K1: a bug in one handler must not stop a game that is being played. Log it and keep running (the game
+// is saved after every change anyway, so even a real restart picks it up again).
+process.on('uncaughtException', (err) => console.error('Uncaught error (the server keeps running):', err));
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection (the server keeps running):', err));
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const httpServer = createServer(app);

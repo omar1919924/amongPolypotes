@@ -1,9 +1,15 @@
 // Host page: log in with the host code, watch who is waiting / ready, and start the game.
 // During the game: who is connected / dead / disconnected, and accept badge-scan recoveries (G3).
+// Any time: set the room of each mission's QR code (I8).
 
 import { initTabs } from './hostTabs.js';
 import { renderHostLobby } from './hostLobby.js';
 import { renderHostGame } from './hostGame.js';
+import { renderHostMissions } from './hostMissions.js';
+import { renderHostSettings } from './hostSettings.js';
+import { initHostAdmin, renderHostBadges } from './hostAdmin.js';
+import { keepScreenOn } from './wakeLock.js';
+import { initHostControl, renderHostControl } from './hostControl.js';
 
 const CODE_KEY = 'hostCode';
 
@@ -33,14 +39,63 @@ socket.on('host_game', (game) => {
   lobbyView.hidden = Boolean(game);
   gameView.hidden = !game;
   gameOver = Boolean(game?.result);
-  if (game) renderHostGame(game, acceptRecovery);
+  if (game) {
+    renderHostGame(game, { onAccept: acceptRecovery, onKill: killPlayer, onRevive: revivePlayer });
+    renderHostControl(game); // K7
+  }
   else showEndForm(null); // back in the lobby (e.g. another host page ended the game)
 });
+
+// I8: where each mission's QR code is. Sent after login and after every change.
+socket.on('host_missions', (missions) => renderHostMissions(missions, saveMissionLocation));
+
+function saveMissionLocation(missionId, location) {
+  return new Promise((resolve) => {
+    socket.emit('set_mission_location', { code: hostCode, missionId, location }, (res) => {
+      statusEl.textContent = res.ok ? `Saved: the mission is at "${res.location}"` : `Refused: ${res.error}`;
+      resolve(res);
+    });
+  });
+}
+
+// K3: badges + printing. host_badges = { count, editable }.
+socket.on('host_badges', renderHostBadges);
+initHostAdmin({ socket, getCode: () => hostCode, say: (text) => (statusEl.textContent = text) });
+
+// K7: Pause / Resume and +1 / +5 min during a game.
+initHostControl({ socket, getCode: () => hostCode, say: (text) => (statusEl.textContent = text) });
+
+// K2: game settings. Sent after login, after a change, and when the game starts/ends (editable flag).
+socket.on('host_settings', (payload) => renderHostSettings(payload, saveSettings));
+
+function saveSettings(settings) {
+  return new Promise((resolve) => {
+    socket.emit('set_settings', { code: hostCode, settings }, (res) => {
+      statusEl.textContent = res.ok ? 'Settings saved. The next game uses them.' : `Refused: ${res.error}`;
+      resolve(res);
+    });
+  });
+}
 
 function acceptRecovery(badgeNumber) {
   statusEl.textContent = `Accepting badge #${badgeNumber}…`;
   socket.emit('approve_recovery', { code: hostCode, badgeNumber }, (res) => {
     statusEl.textContent = res.ok ? res.message : `Refused: ${res.error}`;
+  });
+}
+
+// K8: the host kills / revives a player (asked to confirm: the player's phone changes at once).
+function killPlayer({ name, badgeNumber }) {
+  if (!confirm(`Kill #${badgeNumber} ${name}? Their phone shows the death screen and their missions go to others.`)) return;
+  socket.emit('host_kill', { code: hostCode, badgeNumber }, (res) => {
+    statusEl.textContent = res.ok ? `${name} is now dead` : `Refused: ${res.error}`;
+  });
+}
+
+function revivePlayer({ name, badgeNumber }) {
+  if (!confirm(`Bring #${badgeNumber} ${name} back to life?`)) return;
+  socket.emit('host_revive', { code: hostCode, badgeNumber }, (res) => {
+    statusEl.textContent = res.ok ? `${name} is alive again` : `Refused: ${res.error}`;
   });
 }
 
@@ -59,6 +114,7 @@ function login(code) {
     statusEl.textContent = '';
     loginForm.hidden = true;
     panelEl.hidden = false;
+    keepScreenOn(); // K1: the host page must not go to sleep during a game
   });
 }
 

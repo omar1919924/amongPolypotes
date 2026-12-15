@@ -4,21 +4,15 @@
 // tested with plain node. Times that say "game time" are read on the game clock, which doesn't
 // move during a meeting.
 //
-// A meeting has two phases: 'voting' (until everyone alive voted, or MEETING_MS is up), then
-// 'reveal' (the frozen vote table stays MEETING_REVEAL_MS on every phone), then closeMeeting.
+// A meeting has two phases: 'voting' (until everyone alive voted, or meetingMs() is up), then
+// 'reveal' (the frozen vote table stays meetingRevealMs() on every phone), then closeMeeting.
 
-import { eject, getAlivePlayerIds, getGameState, isAlive, pauseGame, resumeGame } from './game.js';
+import { eject, getAlivePlayerIds, getGameState, getPauseReason, isAlive, pauseGame, resumeGame } from './game.js';
 import { elapsedMs } from './clock.js';
+import { meetingFirstWaitMs, meetingMs, meetingRevealMs, meetingWaitMs } from './settings.js';
 
-// Game time before the first meeting can be called.
-// TODO: 5 s for testing, the real rule is 3 minutes (180). Set MEETING_FIRST_WAIT_SECONDS to change it.
-export const MEETING_FIRST_WAIT_MS = (Number(process.env.MEETING_FIRST_WAIT_SECONDS) || 5) * 1000;
-// Game time to wait after a meeting before the next one. Set MEETING_WAIT_SECONDS to change it.
-export const MEETING_WAIT_MS = (Number(process.env.MEETING_WAIT_SECONDS) || 180) * 1000;
-// How long the voting lasts at most. Set MEETING_SECONDS to change it (e.g. 20 while testing).
-export const MEETING_MS = (Number(process.env.MEETING_SECONDS) || 180) * 1000;
-// How long the final vote table stays before the result. Set MEETING_REVEAL_SECONDS to change it.
-export const MEETING_REVEAL_MS = (Number(process.env.MEETING_REVEAL_SECONDS) || 10) * 1000;
+// The times (first wait, wait between meetings, voting time, reveal time) are settings (src/settings.js),
+// changed from the host page. TODO: the first wait defaults to 5 s for testing, the real rule is 180.
 
 export const SKIP = 'skip';
 
@@ -26,13 +20,13 @@ export const SKIP = 'skip';
 // votes: Map voterId -> targetId | SKIP }, or null.
 let meeting = null;
 let called = new Set(); // playerIds who used their one meeting of this game
-let nextAllowedAt = MEETING_FIRST_WAIT_MS; // game time (ms) from which a meeting can be called
+let nextAllowedAt = meetingFirstWaitMs(); // game time (ms) from which a meeting can be called
 
 // A new game (or back to the lobby): nobody has called anything yet.
 export function resetMeeting() {
   meeting = null;
   called = new Set();
-  nextAllowedAt = MEETING_FIRST_WAIT_MS;
+  nextAllowedAt = meetingFirstWaitMs();
 }
 
 // The meeting in progress ({ callerId, phase, endsAt }), or null.
@@ -64,12 +58,13 @@ export function callMeeting(playerId, now = Date.now()) {
   if (getGameState() !== 'playing') return { ok: false, error: 'No game in progress' };
   if (!isAlive(playerId)) return { ok: false, error: "You can't do that: you're not alive in this game" };
   if (meeting) return { ok: false, error: 'A meeting is already in progress' };
+  if (getPauseReason() === 'host') return { ok: false, error: 'The host paused the game' }; // K7
   const { inMs, used } = meetingButtonFor(playerId, now);
   if (used) return { ok: false, error: 'You already called your emergency meeting' };
   if (inMs > 0) return { ok: false, error: `Emergency meetings open in ${Math.ceil(inMs / 1000)}s` };
 
   called.add(playerId);
-  meeting = { callerId: playerId, phase: 'voting', endsAt: now + MEETING_MS, votes: new Map() };
+  meeting = { callerId: playerId, phase: 'voting', endsAt: now + meetingMs(), votes: new Map() };
   pauseGame(now);
   return { ok: true };
 }
@@ -103,12 +98,12 @@ export function allVoted() {
   return meeting !== null && getAlivePlayerIds().every((id) => meeting.votes.has(id));
 }
 
-// Voting is over (everyone voted, or the time is up): the table freezes for MEETING_REVEAL_MS.
+// Voting is over (everyone voted, or the time is up): the table freezes for meetingRevealMs().
 // Returns false if there was nothing to end.
 export function endVoting(now = Date.now()) {
   if (!meeting || meeting.phase !== 'voting') return false;
   meeting.phase = 'reveal';
-  meeting.endsAt = now + MEETING_REVEAL_MS;
+  meeting.endsAt = now + meetingRevealMs();
   return true;
 }
 
@@ -137,7 +132,7 @@ export function tally() {
 }
 
 // The meeting is over: the most-voted player is ejected (dead, missions handed on), the game goes
-// on, and the next meeting has to wait MEETING_WAIT_MS. Returns { ejectedId, added } (ejectedId
+// on, and the next meeting has to wait meetingWaitMs(). Returns { ejectedId, added } (ejectedId
 // null if nobody), or null if there was no meeting.
 export function closeMeeting(now = Date.now()) {
   if (!meeting) return null;
@@ -145,7 +140,7 @@ export function closeMeeting(now = Date.now()) {
   const added = ejectedId ? (eject(ejectedId).added ?? []) : [];
   meeting = null;
   resumeGame(now);
-  nextAllowedAt = elapsedMs(now) + MEETING_WAIT_MS;
+  nextAllowedAt = elapsedMs(now) + meetingWaitMs();
   return { ejectedId, added };
 }
 
@@ -164,7 +159,7 @@ export function importMeeting(data) {
     ? { ...saved, phase: saved.phase ?? 'voting', votes: new Map(Object.entries(saved.votes ?? {})) }
     : null;
   called = new Set(data?.called ?? []);
-  nextAllowedAt = data?.nextAllowedAt ?? MEETING_FIRST_WAIT_MS;
+  nextAllowedAt = data?.nextAllowedAt ?? meetingFirstWaitMs();
 }
 
 // G3: a recovery gave this player a new playerId; their used-up button and their vote follow them.

@@ -6,13 +6,14 @@ import {
   cleanPlayerId,
   clearPlayers,
   findPlayerByToken,
+  findPlayerIdByHandle,
   getPlayer,
   getPlayers,
   getPublicPlayerList,
   getReadyPlayers,
   isPlayer,
 } from './players.js';
-import { isValidHostCode } from './host.js';
+import { checkHostCode } from './host.js';
 import {
   canClaimBadge,
   canJoin,
@@ -21,21 +22,28 @@ import {
   checkGameOver,
   countAliveCrewmates,
   finishMission,
+  getImposterIds,
   missionProgress,
   startMission,
   getGameState,
+  getPauseReason,
   getResult,
   resetGame,
   getRoleOf,
   isDead,
-  KILL_COOLDOWN_MS,
   startGame,
   tryKill,
+  wasEjected,
 } from './game.js';
 import { markOffline, markOnline } from './presence.js';
 import { approveRecovery, clearRecoveries, dropRequestsFrom, isRetired, requestRecovery } from './recovery.js';
 import { resetMeeting } from './meeting.js';
 import { registerMeetingHandlers, sendMeetingButtons, sendMeetingState } from './meetingSockets.js';
+import { killCooldownMs } from './settings.js';
+import { registerMissionAdminHandlers } from './missionAdminSockets.js';
+import { registerSettingsHandlers } from './settingsSockets.js';
+import { registerAdminHandlers } from './adminSockets.js';
+import { registerHostControlHandlers } from './hostControlSockets.js';
 import { findMission, getMissionCatalog } from './missionCatalog.js';
 import { findMissionByToken } from './missionCodes.js';
 import {
@@ -49,6 +57,7 @@ import {
   saveGame,
   sendCrewCount,
   sendGameClock,
+  sendHostMissions,
   sendHostView,
   sendMissionProgress,
   sendMyMissions,
@@ -87,15 +96,17 @@ export function registerSocketHandlers(io) {
     if (getGameState() !== 'lobby') sendCrewCount(socket);
     // J1: and how much time is left.
     if (getGameState() === 'playing') sendGameClock(socket);
+    // K7: the host paused the game. Sent before welcome_back, so the page doesn't show the scanner first.
+    if (getGameState() === 'playing' && getPauseReason() === 'host') socket.emit('game_paused', { paused: true });
 
     // G1: a known player (page reload, reconnect) gets their name, badge and role back,
     // without having to join again.
     const state = playerStateFor(socket.data.playerId);
     if (state) socket.emit('welcome_back', state);
 
-    // F4: a dead player stays dead, even after reloading the page.
+    // F4: a dead player stays dead, even after reloading the page (J3: and "voted out" stays "voted out").
     if (socket.data.playerId && isDead(socket.data.playerId)) {
-      socket.emit('you_died', { again: true });
+      socket.emit('you_died', { again: true, ...(wasEjected(socket.data.playerId) && { ejected: true }) });
     }
 
     // H2/H3: a page opened after the end still gets the result screen. Sent after
@@ -124,6 +135,10 @@ export function registerSocketHandlers(io) {
     socket.on('recover_request', (token, reply) => handleRecoverRequest(io, socket, token, reply));
     socket.on('approve_recovery', (data, reply) => handleApproveRecovery(io, socket, data, reply));
     registerMeetingHandlers(io, socket);
+    registerMissionAdminHandlers(io, socket);
+    registerSettingsHandlers(io, socket);
+    registerAdminHandlers(io, socket);
+    registerHostControlHandlers(io, socket);
     socket.on('disconnect', () => handleDisconnect(io, socket));
   });
 }
@@ -135,8 +150,22 @@ function playerStateFor(playerId) {
   if (!player) return null;
   const role = getGameState() !== 'lobby' ? (getRoleOf(playerId) ?? 'spectator') : null;
   // F6: after a reload, the imposter's countdown picks up where it was.
-  const cooldown = role === 'imposter' && getGameState() === 'playing' ? cooldownLeftMs() : 0;
-  return { ...player, role, ...(cooldown > 0 && { cooldownLeftMs: cooldown }) };
+  const cooldown = role === 'imposter' && getGameState() === 'playing' ? cooldownLeftMs(playerId) : 0;
+  const partners = role === 'imposter' ? partnersOf(playerId) : [];
+  return {
+    ...player,
+    role,
+    ...(cooldown > 0 && { cooldownLeftMs: cooldown }),
+    ...(partners.length && { partners }),
+  };
+}
+
+// K6: the names of the other imposters (an imposter knows their team; never sent to anyone else).
+function partnersOf(playerId) {
+  return getImposterIds()
+    .filter((id) => id !== playerId)
+    .map((id) => getPlayer(id)?.name)
+    .filter(Boolean);
 }
 
 // `target` is one socket, or `io` to send to everyone.
@@ -148,7 +177,8 @@ function sendPlayerList(target) {
 function sendRoles(io) {
   for (const player of getPlayers()) {
     const role = getRoleOf(player.playerId) ?? 'spectator';
-    io.to(playerRoom(player.playerId)).emit('role', { role });
+    const partners = role === 'imposter' ? partnersOf(player.playerId) : [];
+    io.to(playerRoom(player.playerId)).emit('role', { role, ...(partners.length && { partners }) });
   }
 }
 
@@ -243,7 +273,7 @@ function handleGameScan(io, socket, text, reply) {
   if (over) endGame(io, over);
   broadcastHostView(io); // G3: the victim moves to the host's Dead tab
   // No cooldown to show once the game is over.
-  respond({ ok: true, message: `You killed ${target.name}`, ...(!over && { cooldownLeftMs: KILL_COOLDOWN_MS }) });
+  respond({ ok: true, message: `You killed ${target.name}`, ...(!over && { cooldownLeftMs: killCooldownMs() }) });
 }
 
 // I6: the player finished the mission they scanned.
@@ -269,27 +299,38 @@ function handleMissionDone(io, socket, data, reply) {
 
 function handleHostLogin(socket, data, reply) {
   const respond = replier(reply);
-  if (!isValidHostCode(data?.code)) {
-    console.log('host login rejected: wrong code from', socket.id);
-    return respond({ ok: false, error: 'Wrong host code' });
+  const auth = checkHostCode(socket, data?.code);
+  if (!auth.ok) {
+    console.log('host login rejected:', auth.error, 'from', socket.id);
+    return respond(auth);
   }
   socket.join(HOSTS_ROOM);
   console.log('host logged in', socket.id);
   respond({ ok: true });
   sendHostView(socket);
+  sendHostMissions(socket); // I8
 }
 
 function handleStartGame(io, socket, data, reply) {
   const respond = replier(reply);
 
-  if (!isValidHostCode(data?.code)) {
-    console.log('Start rejected: wrong host code from', socket.id);
-    return respond({ ok: false, error: 'Wrong host code' });
+  const auth = checkHostCode(socket, data?.code);
+  if (!auth.ok) {
+    console.log('Start rejected:', auth.error, 'from', socket.id);
+    return respond(auth);
   }
 
-  // Only players who scanned their badge take part.
+  // Only players who scanned their badge take part. K6: data.imposters = how many imposters (default 1),
+  // data.chosen = handles of the ready players the host picked as imposters (the rest are drawn).
   const readyPlayers = getReadyPlayers();
-  const result = startGame(readyPlayers, getMissionCatalog().map((m) => m.id));
+  const chosen = (Array.isArray(data?.chosen) ? data.chosen : []).map(findPlayerIdByHandle);
+  if (chosen.some((id) => !id)) {
+    return respond({ ok: false, error: 'A player you picked as imposter is not in the lobby any more' });
+  }
+  const result = startGame(readyPlayers, getMissionCatalog().map((m) => m.id), {
+    imposters: data?.imposters ?? 1,
+    chosen,
+  });
   if (!result.ok) {
     console.log('Start rejected:', result.error);
     return respond({ ok: false, error: result.error });
@@ -298,7 +339,7 @@ function handleStartGame(io, socket, data, reply) {
   const sittingOut = getPlayers().length - readyPlayers.length;
   console.log(
     `Game started with ${readyPlayers.length} players (${sittingOut} sitting out). ` +
-      `Imposter: ${result.imposter.name} [${result.imposter.playerId}]`,
+      `Imposters: ${result.imposters.map((p) => `${p.name} [${p.playerId}]`).join(', ')}`,
   );
   clearRecoveries();
   resetMeeting();
@@ -320,9 +361,10 @@ function handleStartGame(io, socket, data, reply) {
 // Works during a game or after game over. Everyone goes back to an empty lobby and joins again.
 function handleEndGame(io, socket, data, reply) {
   const respond = replier(reply);
-  if (!isValidHostCode(data?.code)) {
-    console.log('End game rejected: wrong host code from', socket.id);
-    return respond({ ok: false, error: 'Wrong host code' });
+  const auth = checkHostCode(socket, data?.code);
+  if (!auth.ok) {
+    console.log('End game rejected:', auth.error, 'from', socket.id);
+    return respond(auth);
   }
   if (getGameState() === 'lobby') return respond({ ok: false, error: 'No game to end' });
 
@@ -343,9 +385,10 @@ function handleEndGame(io, socket, data, reply) {
 // keep their names but lose their badge, so everyone scans a badge again before the next Start.
 function handleRestartGame(io, socket, data, reply) {
   const respond = replier(reply);
-  if (!isValidHostCode(data?.code)) {
-    console.log('Restart rejected: wrong host code from', socket.id);
-    return respond({ ok: false, error: 'Wrong host code' });
+  const auth = checkHostCode(socket, data?.code);
+  if (!auth.ok) {
+    console.log('Restart rejected:', auth.error, 'from', socket.id);
+    return respond(auth);
   }
   if (getGameState() === 'lobby') return respond({ ok: false, error: 'No game to restart' });
 
@@ -380,7 +423,8 @@ function handleRecoverRequest(io, socket, token, reply) {
 // G3: the host pressed Accept next to a disconnected player.
 function handleApproveRecovery(io, socket, data, reply) {
   const respond = replier(reply);
-  if (!isValidHostCode(data?.code)) return respond({ ok: false, error: 'Wrong host code' });
+  const auth = checkHostCode(socket, data?.code);
+  if (!auth.ok) return respond(auth);
 
   const result = approveRecovery(data?.badgeNumber);
   broadcastHostView(io);

@@ -1,6 +1,20 @@
 // Player state. No sockets or logging here, so it can be tested with plain node.
 
+import { createHash, randomBytes } from 'node:crypto';
 import { findBadgeByToken } from './badges.js';
+
+// K6: the host page names a player (make imposter, later kick / kill) by a "handle": a one-way hash of
+// the private playerId, salted per server run. The host can use it but can't turn it back into the id.
+const handleSalt = randomBytes(8).toString('hex');
+export function hostHandle(playerId) {
+  return createHash('sha256').update(handleSalt + playerId).digest('hex').slice(0, 10);
+}
+
+// The playerId behind a handle, or null (the player left, or the server restarted since).
+export function findPlayerIdByHandle(handle) {
+  if (typeof handle !== 'string') return null;
+  return players.find((p) => hostHandle(p.playerId) === handle)?.playerId ?? null;
+}
 
 // Each player: { playerId, socketId, name, badgeNumber, token, deviceKey }.
 // deviceKey = the one browser allowed to be this player (see checkDevice).
@@ -157,13 +171,13 @@ export function getPublicPlayerList() {
   return players.map((p) => ({ name: p.name }));
 }
 
-// What the host sees: who still has to scan a badge, and who is ready.
+// What the host sees: who still has to scan a badge, and who is ready (handle = see hostHandle).
 export function getHostLobby() {
   return {
-    waiting: players.filter((p) => !isReady(p)).map((p) => ({ name: p.name })),
+    waiting: players.filter((p) => !isReady(p)).map((p) => ({ name: p.name, handle: hostHandle(p.playerId) })),
     ready: players
       .filter(isReady)
       .sort((a, b) => a.badgeNumber - b.badgeNumber)
-      .map((p) => ({ name: p.name, badgeNumber: p.badgeNumber })),
+      .map((p) => ({ name: p.name, badgeNumber: p.badgeNumber, handle: hostHandle(p.playerId) })),
   };
 }

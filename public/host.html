@@ -43,6 +43,10 @@
     #list-dead li:not(.empty) { color: var(--term-danger); }
     .request { color: var(--term-amber); font-size: 0.9em; }
     .player-list button { --btn-color: var(--term-amber); margin-left: auto; font-size: 22px; }
+    /* K8: Kill / Revive in the in-game lists */
+    .player-list .row-kill { --btn-color: var(--term-danger); }
+    .player-list .row-revive { --btn-color: var(--term-fg); }
+    .player-list .row-accept + .row-kill { margin-left: 0; }
 
     .commands > #start-btn { font-size: 40px; }
 
@@ -56,6 +60,31 @@
       text-transform: uppercase;
       text-shadow: none;
     }
+    /* J4: an emergency meeting is on */
+    #meeting-line {
+      margin: 0 0 18px;
+      padding: 0.3em 0.6em;
+      border: 1px solid var(--term-amber);
+      color: var(--term-amber);
+      font: 28px/1.1 var(--term-font);
+      text-transform: uppercase;
+    }
+    /* K7: the host paused the game */
+    #paused-line {
+      margin: 0 0 18px;
+      padding: 0.3em 0.6em;
+      background: var(--term-amber);
+      color: var(--term-ink);
+      font: 28px/1.1 var(--term-font);
+      text-transform: uppercase;
+      text-shadow: none;
+    }
+    /* K7: Pause / Resume and +1 / +5 min */
+    #game-controls { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--term-line); }
+    #game-controls button { width: 100%; text-align: left; font-size: 24px; }
+    #pause-btn { --btn-color: var(--term-amber); }
+    .add-time { display: flex; gap: 6px; }
+    .add-time button { flex: 1; text-align: center !important; }
     .readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-bottom: 18px; border: 1px solid var(--term-line); }
     .readouts p { margin: 0; padding: 0.25em 0.6em; font: 32px/1.1 var(--term-font); text-transform: uppercase; }
     .readouts p + p { border-left: 1px solid var(--term-line); }
@@ -72,6 +101,25 @@
     #end-text { margin: 0 0 0.8em; font-size: 14px; }
     #end-form .term-field { width: 100%; margin-bottom: 0.6em; }
     #end-cancel { --btn-color: var(--term-fg-dim); }
+
+    /* Setup panels (I8 mission locations, K2 settings, K3 badges…): collapsible, below the game view */
+    .admin-panel { margin-top: 28px; border-top: 1px solid var(--term-line); padding-top: 12px; }
+    .admin-panel summary { cursor: pointer; font: 28px/1.1 var(--term-font); text-transform: uppercase; }
+    .panel-hint { margin: 0.6em 0; font-size: 14px; color: var(--term-fg-dim); }
+    .panel-actions { display: flex; flex-wrap: wrap; gap: 0.6em 1.2em; align-items: center; margin: 0.6em 0; }
+    .panel-actions .term-field { width: 8em; }
+    /* K2: settings form */
+    #settings-fields li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4em 1.2em; justify-content: space-between; }
+    #settings-fields .term-field { width: 9em; }
+    #badges-replace-form .term-field, #kit-restore-form .term-field { width: 9em; }
+    #kit-restore-form button { --btn-color: var(--term-danger); }
+    #badges-replace-form button { --btn-color: var(--term-danger); }
+    #mission-locations li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4em 1.2em; justify-content: space-between; }
+    #mission-locations .mission-name { display: flex; flex-direction: column; min-width: 12em; flex: 1 1 12em; }
+    #mission-locations .mission-name small { color: var(--term-fg-dim); }
+    #mission-locations form { display: flex; align-items: center; gap: 0.8em; flex: 1 1 18em; }
+    #mission-locations .term-field { flex: 1; }
+    #mission-locations button { font-size: 22px; }
 
     /* Status line pinned to the bottom of the screen, like console output */
     .monitor-screen > .term-log { margin-top: auto; }
@@ -126,6 +174,8 @@
         <!-- During the game -->
         <div id="game-view" hidden>
           <p id="game-over" hidden></p>
+          <p id="meeting-line" hidden></p>
+          <p id="paused-line" hidden>⏸ Game paused: clock, kills and missions are frozen</p>
           <div class="readouts">
             <p class="game-clock" hidden></p>
             <p id="crew-count"></p>
@@ -152,6 +202,14 @@
             <!-- H5: new game with the same players (they scan a badge again). H4: end the game, everyone leaves.
                  During a game both ask for the host code again; after game over, New game goes at once. -->
             <div class="commands">
+              <!-- K7: pause the game / give the crewmates more time (while playing) -->
+              <div id="game-controls">
+                <button id="pause-btn" type="button">⏸ Pause game</button>
+                <div class="add-time">
+                  <button type="button" data-add-minutes="1">+1 min</button>
+                  <button type="button" data-add-minutes="5">+5 min</button>
+                </div>
+              </div>
               <button id="restart-btn" type="button">New game (same players)</button>
               <button id="end-btn" type="button">End game (everyone leaves)</button>
               <form id="end-form" hidden>
@@ -163,6 +221,60 @@
             </div>
           </div>
         </div>
+
+        <!-- I8: where each mission's QR code is stuck (lobby or game) -->
+        <details id="missions-admin" class="admin-panel">
+          <summary>Mission locations (<span id="count-missions">0</span>)</summary>
+          <p class="panel-hint">Players see the room next to each mission. Print the codes again with npm run missions-qr to put it on the cards.</p>
+          <ul id="mission-locations"></ul>
+        </details>
+
+        <!-- K3: add / replace badges, print the badge and mission-code sheets -->
+        <details id="badges-admin" class="admin-panel">
+          <summary>Badges &amp; printing (<span id="count-badges">0</span> badges)</summary>
+          <p class="panel-hint" id="badges-hint"></p>
+          <div class="panel-actions">
+            <button id="print-badges" type="button">Print badges</button>
+            <button id="print-missions" type="button">Print mission codes</button>
+          </div>
+          <form id="badges-add-form" class="panel-actions">
+            <label for="badges-add-count">Add</label>
+            <span class="term-field"><input id="badges-add-count" type="number" min="1" max="200" step="1" value="5" aria-label="How many badges to add"></span>
+            <span>more badges</span>
+            <button type="submit">Add badges</button>
+          </form>
+          <form id="badges-replace-form" class="panel-actions">
+            <label for="badges-replace-count">Replace all with</label>
+            <span class="term-field"><input id="badges-replace-count" type="number" min="1" max="200" step="1" aria-label="How many badges in the new set"></span>
+            <span>new badges</span>
+            <span class="term-field"><input id="badges-replace-code" placeholder="Host code" autocomplete="off" required></span>
+            <button type="submit">Replace all badges</button>
+          </form>
+          <p class="panel-hint">Replace = new codes: every badge already printed stops working and players scan again.</p>
+        </details>
+
+        <!-- K4: download / restore the badge codes, mission codes and settings -->
+        <details id="backup-admin" class="admin-panel">
+          <summary>Backup &amp; restore</summary>
+          <p class="panel-hint">The backup file holds your badge codes, mission codes with their rooms, and the settings. Keep it safe: it is the only way to get the same printed badges back if this computer loses its data.</p>
+          <div class="panel-actions"><button id="kit-download" type="button">Download backup</button></div>
+          <form id="kit-restore-form" class="panel-actions">
+            <input id="kit-file" type="file" accept=".json,application/json" required aria-label="Backup file">
+            <span class="term-field"><input id="kit-code" placeholder="Host code" autocomplete="off" required></span>
+            <button type="submit">Restore backup</button>
+          </form>
+          <p class="panel-hint" id="kit-hint">Restoring replaces the badges: players scan their badge again.</p>
+        </details>
+
+        <!-- K2: game length, kill cooldown and meeting times (lobby only) -->
+        <details id="settings-admin" class="admin-panel">
+          <summary>Game settings</summary>
+          <p class="panel-hint" id="settings-hint">Changed in the lobby, used by the next game.</p>
+          <form id="settings-form">
+            <ul id="settings-fields"></ul>
+            <div class="panel-actions"><button id="settings-save" type="submit">Save settings</button></div>
+          </form>
+        </details>
       </section>
 
       <div class="term-log"><p id="host-status"></p></div>

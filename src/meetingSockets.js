@@ -2,7 +2,15 @@
 // Pages only ever see names and badge numbers, never playerIds.
 
 import { getPlayer, getPlayers } from './players.js';
-import { checkGameOver, cooldownLeftMs, getAlivePlayerIds, getGameState, getImposterId, isAlive } from './game.js';
+import {
+  checkGameOver,
+  getAliveImposterIds,
+  getAlivePlayerIds,
+  getGameState,
+  getImposterIds,
+  isAlive,
+  isImposter,
+} from './game.js';
 import {
   allVoted,
   callMeeting,
@@ -17,7 +25,16 @@ import {
   meetingLeftMs,
   SKIP,
 } from './meeting.js';
-import { announceDeath, broadcastHostView, endGame, playerRoom, replier, saveGame, sendGameClock } from './emit.js';
+import {
+  announceDeath,
+  broadcastHostView,
+  endGame,
+  playerRoom,
+  replier,
+  saveGame,
+  sendGameClock,
+  sendKillCooldowns,
+} from './emit.js';
 
 export function registerMeetingHandlers(io, socket) {
   socket.on('call_meeting', (data, reply) => handleCallMeeting(io, socket, reply));
@@ -132,7 +149,7 @@ export function finishMeeting(io) {
   if (!closed) return;
   const { ejectedId, added } = closed;
   const ejected = ejectedId ? getPlayer(ejectedId) : null;
-  const wasImposter = ejectedId !== null && ejectedId === getImposterId();
+  const wasImposter = ejectedId !== null && isImposter(ejectedId);
   console.log(
     ejected
       ? `MEETING RESULT: ${ejected.name} ejected (${wasImposter ? 'the imposter' : 'not the imposter'})`
@@ -144,6 +161,9 @@ export function finishMeeting(io) {
     ejectedName: ejected?.name ?? null,
     ejectedBadge: ejected?.badgeNumber ?? null,
     wasImposter,
+    // K6: with several imposters, everyone learns how many are still out there.
+    impostersTotal: getImposterIds().length,
+    impostersLeft: getAliveImposterIds().length,
   });
   if (ejectedId) announceDeath(io, ejectedId, added, { ejected: true });
   if (over) {
@@ -151,10 +171,7 @@ export function finishMeeting(io) {
   } else {
     sendGameClock(io); // running again
     sendMeetingButtons(io);
-    // The kill cooldown was frozen during the meeting: the imposter's countdown starts again.
-    const imposterId = getImposterId();
-    const cooldown = imposterId && isAlive(imposterId) ? cooldownLeftMs() : 0;
-    if (cooldown > 0) io.to(playerRoom(imposterId)).emit('kill_cooldown', { cooldownLeftMs: cooldown });
+    sendKillCooldowns(io); // the kill cooldown was frozen during the meeting
   }
   broadcastHostView(io);
 }

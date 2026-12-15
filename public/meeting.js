@@ -186,7 +186,7 @@ function castVote(block) {
 
 // --- The result ---------------------------------------------------------------
 
-// result: { ejectedName, ejectedBadge, wasImposter }. Shown a few seconds over the game.
+// result: { ejectedName, ejectedBadge, wasImposter, impostersTotal, impostersLeft }. Shown a few seconds over the game.
 let resultTimer = null;
 export function showMeetingResult(result) {
   const { title, text } = resultText(result);
@@ -203,11 +203,18 @@ export function hideMeetingResult() {
   resultEl.hidden = true;
 }
 
-function resultText({ ejectedName, wasImposter }) {
-  if (!ejectedName) return { title: 'Nobody was ejected', text: 'Tie or skipped. The game goes on.' };
+// K6: with several imposters, say how many are still out there (nothing extra with a single imposter).
+function remaining({ impostersTotal, impostersLeft }) {
+  if (!(impostersTotal > 1) || impostersLeft === undefined) return '';
+  return impostersLeft === 1 ? ' 1 imposter remains.' : ` ${impostersLeft} imposters remain.`;
+}
+
+function resultText(result) {
+  const { ejectedName, wasImposter } = result;
+  if (!ejectedName) return { title: 'Nobody was ejected', text: `Tie or skipped. The game goes on.${remaining(result)}` };
   return {
     title: `${ejectedName} was ejected`,
-    text: wasImposter ? `${ejectedName} was the imposter!` : `${ejectedName} was not the imposter.`,
+    text: (wasImposter ? `${ejectedName} was the imposter!` : `${ejectedName} was not the imposter.`) + remaining(result),
   };
 }
 

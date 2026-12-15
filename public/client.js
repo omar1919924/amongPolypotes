@@ -26,6 +26,8 @@ import { highlightMission, setMissionsVisible, showMissions } from './missionLis
 import { showMissionProgress } from './missionProgress.js';
 import { closeMission, openMission } from './missionRunner.js';
 import { notify } from './notify.js';
+import { keepScreenOn, releaseScreen } from './wakeLock.js';
+import { showPaused } from './pause.js';
 
 const playerId = getPlayerId();
 
@@ -46,6 +48,7 @@ let myBadge = null; // my badge number once scanned (J3: to find my own vote in 
 let dead = false;
 let gameState = 'lobby';
 let inMeeting = false; // J2: an emergency meeting is on (no scanner, no missions)
+let hostPaused = false; // K7: the host paused the game (no scanner, no missions, no meeting button)
 
 socket.on('connect', () => socket.emit('ping'));
 socket.on('pong', () => console.log('pong')); // connection check (A3), kept out of the page
@@ -56,14 +59,14 @@ socket.on('player_list', renderPlayerList);
 
 // Sets up the whole page from the server's view of this player:
 // { name, badgeNumber, role, cooldownLeftMs? } — role is null in the lobby.
-function applyPlayerState({ name, badgeNumber, role, cooldownLeftMs }) {
+function applyPlayerState({ name, badgeNumber, role, cooldownLeftMs, partners }) {
   myName = name;
   myBadge = badgeNumber ?? null;
   setRecoverVisible(false);
   statusEl.textContent = `Joined as ${name}`;
   showBadgeStatus(badgeNumber);
   if (role) {
-    applyRole(role);
+    applyRole(role, { partners });
     if (cooldownLeftMs) startCooldown(cooldownLeftMs); // imposter reloaded mid-cooldown
   } else {
     scanMode = 'checkin';
@@ -74,9 +77,10 @@ function applyPlayerState({ name, badgeNumber, role, cooldownLeftMs }) {
 
 // During a game. Everyone in it keeps the scanner (imposter: kill, crewmates: missions later),
 // so having a camera button doesn't give the imposter away. Spectators don't get it.
-function applyRole(role) {
+function applyRole(role, { reveal = false, partners = [] } = {}) {
   myRole = role;
-  showRole({ role });
+  if (role === 'imposter' || role === 'crewmate') keepScreenOn(); // K1: a locked screen drops the connection
+  showRole({ role, partners }, { reveal });
   scanMode = 'game';
   showJoined(myName, { canChangeName: false });
   setScannerVisible(canPlay());
@@ -84,16 +88,16 @@ function applyRole(role) {
   setMeetingButtonVisible(canPlay());
 }
 
-// In the game, alive, and no meeting going on: the scanner and the emergency button are usable.
+// In the game, alive, no meeting going on and not paused: the scanner and the emergency button are usable.
 function canPlay() {
-  return (myRole === 'imposter' || myRole === 'crewmate') && !dead && !inMeeting && gameState !== 'over';
+  return (myRole === 'imposter' || myRole === 'crewmate') && !dead && !inMeeting && !hostPaused && gameState !== 'over';
 }
 
 // G1: after a reload/reconnect, the server recognizes us and sends our state back.
 socket.on('welcome_back', applyPlayerState);
 
-// The host pressed Start.
-socket.on('role', ({ role }) => applyRole(role));
+// The host pressed Start: the role is shown for a few seconds, then hidden (public/role.js).
+socket.on('role', ({ role, partners }) => applyRole(role, { reveal: true, partners }));
 
 // H1: how many crewmates are still alive (on start, after each kill, on reconnect).
 socket.on('crew_count', showCrewCount);
@@ -156,7 +160,22 @@ socket.on('meeting_ended', (result) => {
   setMeetingButtonVisible(canPlay());
 });
 
-// J2: the kill cooldown was frozen during the meeting: restart the imposter's countdown.
+// K7: the host paused / resumed the game. Paused: the mission being played closes (scan it again
+// afterwards), the scanner and the emergency button go away. Also sent on connect while paused.
+socket.on('game_paused', ({ paused }) => {
+  hostPaused = paused;
+  showPaused(paused);
+  if (paused) {
+    closeMission();
+    stopCooldown(); // frozen on the server; it comes back with kill_cooldown on resume
+  }
+  // Only players in the game: a lost phone scanning its badge to get back in (G3) keeps its scanner.
+  if (myRole !== 'imposter' && myRole !== 'crewmate') return;
+  setScannerVisible(canPlay()); // also turns the camera off
+  setMeetingButtonVisible(canPlay());
+});
+
+// J2/K7: the kill cooldown was frozen during the meeting or the pause: restart the imposter's countdown.
 socket.on('kill_cooldown', ({ cooldownLeftMs }) => startCooldown(cooldownLeftMs));
 
 // I4: my own mission list (on start, on connect, after a change). I6: the team progress.
@@ -171,11 +190,13 @@ socket.on('mission_added', ({ id, title, location }) => {
 
 // H3: the game ended. Everything stops; the end screen covers the page (victory/defeat by role).
 socket.on('game_over', (result) => {
+  releaseScreen();
   closeMission();
   stopCooldown();
   hideGameClock();
   hideMeeting();
   hideMeetingResult();
+  showPaused(false);
   setDeadMeetingLine(null);
   setMeetingButtonVisible(false);
   setScannerVisible(false); // also turns the camera off
@@ -188,6 +209,9 @@ socket.on('game_reset', () => location.reload());
 
 // H5: new game with the same players. Reloading brings the lobby back (name kept, badge to scan).
 socket.on('game_restart', () => location.reload());
+
+// K8: the host brought this dead player back. Reloading rebuilds the page alive (welcome_back, missions…).
+socket.on('revived', () => location.reload());
 
 socket.on('you_died', (data) => {
   dead = true;
@@ -290,16 +314,24 @@ function onCheckinScan(token) {
 
 // During a game: the server decides what the scan means (for the imposter, a kill).
 function onGameScan(text) {
-  scanResultEl.textContent = 'Checking…';
-  scanResultEl.dataset.ok = '';
+  showScanResult('Checking…', '');
   socket.emit('game_scan', text, (res) => {
-    scanResultEl.textContent = res.ok ? `✅ ${res.message}` : `❌ ${res.error}`;
-    scanResultEl.dataset.ok = res.ok ? 'yes' : 'no';
+    showScanResult(res.ok ? `✅ ${res.message}` : `❌ ${res.error}`, res.ok ? 'yes' : 'no');
     // I5: a mission QR code on my list: play it. Finishing it tells the server (I6).
     if (res.mission) startMission(res.mission);
     // F6: after a kill (or a scan refused during the cooldown), show/resync the countdown.
     if (res.cooldownLeftMs) startCooldown(res.cooldownLeftMs);
   });
+}
+
+// The scan result clears itself: "You killed X" must not stay on the imposter's screen for others to read.
+const SCAN_RESULT_MS = 5000;
+let scanResultTimer = null;
+function showScanResult(text, ok) {
+  clearTimeout(scanResultTimer);
+  scanResultEl.textContent = text;
+  scanResultEl.dataset.ok = ok;
+  if (ok) scanResultTimer = setTimeout(() => (scanResultEl.textContent = ''), SCAN_RESULT_MS);
 }
 
 // I5/I6: play a mission; when it's won, the server counts it.
@@ -311,7 +343,6 @@ function startMission(missionId) {
       });
     },
   }).catch((err) => {
-    scanResultEl.textContent = `❌ ${err.message}`;
-    scanResultEl.dataset.ok = 'no';
+    showScanResult(`❌ ${err.message}`, 'no');
   });
 }

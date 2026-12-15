@@ -59,6 +59,20 @@
       color: var(--term-ink);
     }
     #role[data-role="imposter"] { background: var(--term-danger); }
+    /* Hidden role: identical for the imposter and for a crewmate, so it gives nothing away */
+    #role[data-role="hidden"] {
+      background: transparent;
+      color: var(--term-fg-dim);
+      border: 1px dashed var(--term-line);
+    }
+    #role-peek {
+      width: 100%;
+      font-size: 22px;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
     #role[data-role="spectator"] {
       background: transparent;
       color: var(--term-fg-dim);
@@ -120,12 +134,14 @@
     /* Other players */
     #player-list li::before { content: '> '; color: var(--term-fg-dim); }
 
+    #mission-hint { margin: 0 0 0.6em; font-size: 14px; color: var(--term-fg-dim); }
+
     /* J2: emergency button */
     #meeting-btn { --btn-color: var(--term-danger); font-size: 26px; min-height: 48px; }
     #meeting-btn:disabled { --btn-color: var(--term-fg-dim); }
 
-    /* Full-screen CRT moments: emergency meeting, meeting result, killed, game over */
-    #dead, #game-over, #meeting, #meeting-result {
+    /* Full-screen CRT moments: emergency meeting, meeting result, killed, host pause, game over */
+    #dead, #game-over, #meeting, #meeting-result, #paused {
       position: fixed; inset: 0; z-index: 1000;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       gap: 0.4em; padding: 1em; text-align: center;
@@ -164,6 +180,10 @@
 
     #dead { color: var(--term-danger); }
     #dead small { font: 15px/1.5 var(--term-font-text); text-transform: none; margin-top: 1em; color: var(--term-fg-dim); }
+    /* K7: the host paused the game: above a mission and the death screen, below game over */
+    #paused { z-index: 1050; color: var(--term-amber); }
+    #paused small { font: 18px/1.5 var(--term-font-text); text-transform: none; }
+    #paused .game-clock { font-variant-numeric: tabular-nums; color: var(--term-fg-dim); }
     #game-over { z-index: 1100; color: var(--term-fg-dim); }
     #game-over[data-outcome="victory"] { color: var(--term-fg); }
     #game-over[data-outcome="defeat"] { color: var(--term-danger); }
@@ -171,7 +191,7 @@
     #game-over-winner { font-size: 32px; }
     #game-over small { font: 15px/1.5 var(--term-font-text); text-transform: none; }
     #game-over small:last-child { margin-top: 1.2em; color: var(--term-fg-dim); }
-    .crt#dead span, .crt#game-over > span, .crt#meeting > span, .crt#meeting-result > span {
+    .crt#dead span, .crt#game-over > span, .crt#meeting > span, .crt#meeting-result > span, .crt#paused > span {
       text-shadow: -2px 0 var(--crt-split-r), 2px 0 var(--crt-split-b), 0 0 14px color-mix(in srgb, currentColor 60%, transparent);
     }
 
@@ -215,6 +235,7 @@
       <p id="player-id-line"><small>Your ID: <code id="player-id"></code></small></p>
 
       <p id="role" hidden></p>
+      <button id="role-peek" type="button" hidden>Hold to see my role</button>
       <p class="game-clock" hidden></p>
       <p class="crew-count" hidden></p>
       <div class="mission-progress" hidden>
@@ -238,6 +259,14 @@
       <div id="meeting-result" class="crt" hidden>
         <span id="meeting-result-title"></span>
         <small id="meeting-result-text"></small>
+      </div>
+
+      <!-- K7: the host paused the game (every phone) -->
+      <div id="paused" class="crt" hidden>
+        <span>⏸ Game paused</span>
+        <small>The host paused the game. The clock, kills and missions are frozen.</small>
+        <small>Stay where you are until the game resumes.</small>
+        <small class="game-clock" hidden></small>
       </div>
 
       <div id="game-over" class="crt" hidden>
@@ -273,6 +302,7 @@
 
       <section id="missions" hidden>
         <h2>My missions</h2>
+        <p id="mission-hint">Go to the 📍 room and scan the mission's QR code with the camera to start it.</p>
         <ul id="mission-list"></ul>
       </section>
 

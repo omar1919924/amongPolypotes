@@ -61,7 +61,7 @@ I4: Each player gets a mission list at Start: all missions are split among the c
 I5: Scanning a mission QR opens the mission full screen in the game (imposter too). Done: a mission on your list opens and plays; one not on your list says "This mission isn't on your list"; a finished one says "Already done"; Leave goes back to the game.
 I6: Finished missions count. Done: finishing a mission ticks it on your list and raises the team progress on every phone and the host page; the imposter's finished mission doesn't count; the last mission ends the game with "Crewmates win: all missions done".
 I7: A dead crewmate's unfinished missions go to the alive crewmates (fewest left first). Done: after a kill, the receivers get a "New mission added" notification and see it in their list, the imposter gets a fake one, and the progress total stays the same.
-I8 (later): the admin maps each mission QR code to a room in Polytech (location shown on the lists instead of "BLOC A").
+I8: the host maps each mission QR code to a room in Polytech. Done: the host page has a "Mission locations" panel where each mission's room can be typed and saved; players' mission lists show it instead of "BLOC A" (also mid-game), it survives a server restart, and `npm run missions-qr` prints it on each card.
 
 Phase J: game clock + emergency meetings
 
@@ -69,3 +69,16 @@ J1. Game clock: the crewmates have 15 minutes. Done: every phone and the host pa
 J2. Emergency button + meeting pause. Done: living players (imposter too) see the button, locked with a countdown for the first 3 minutes; pressing it shows a full-screen "Emergency meeting" on every phone, the clock stops, an open mission closes, kills and mission scans are refused; after 3 minutes the game resumes with the clock where it was; the caller's button is used up (one meeting per player) and everyone else's is locked for 3 minutes.
 J3. Voting + elimination. Done: the meeting screen is a table of the living players + Skip; each living player votes once and their name appears under the player they voted against on every phone; voting ends when all have voted or at 3 minutes; the table stays 10 seconds, then everyone sees who was eliminated and whether they were the imposter (or "Nobody was eliminated" on a tie); a voted-out crewmate gets the death screen and their missions move; a voted-out imposter ends the game with a crewmates' win. Dead players only see a "Meeting in progress" line, then the result.
 J4. Host view + recovery. Done: the host page shows "Meeting in progress (x/y voted)"; a meeting survives a server restart and a phone reload (vote kept); a player recovered by badge scan mid-meeting can still vote.
+
+Phase K: shipping (everything the host does must be possible from the host page, no terminal)
+
+K1. Crash and sleep safety. Done: a socket handler or tick that throws is logged and the server keeps running; a phone in a game keeps its screen on (Wake Lock), also the host page.
+K2. Game settings from the host page. Done: the host changes game length, kill cooldown and the meeting times in the lobby (panel "Game settings"); the next game uses them, they survive a restart, they are refused during a game, invalid numbers are refused. The env vars (GAME_SECONDS etc.) stay as the defaults.
+K3. Badges and printing from the host page. Done: the host adds badges (old printed badges keep working), replaces all badges (old ones stop working, players scan again), and opens the printable badge sheet and mission-code sheet in a new tab, all from the page; refused during a game.
+K4. Backup and restore from the host page. Done: the host downloads a kit file (badges, mission codes + locations, settings, bans); importing it on a fresh server brings the same badges and mission codes back.
+K5. Host-code lockout. Done: 5 wrong host codes from one address lock host actions for 60 s, even with the right code; a right code first try is not affected.
+K6. Number of imposters. Done: with 7+ players the host starts with 2 imposters (stepper next to Start, optional "Make imposter" per ready player); each has their own kill cooldown; one imposter out doesn't end the game; it ends when imposters >= crewmates alive or all imposters are out.
+K7. Host adds time and pauses. Done: +1 / +5 min moves every clock; Pause freezes the clock, kills and missions on every phone with a banner, Resume goes on where it was; both survive a reload and a restart.
+K8. Host kills and revives. Done: a host kill shows the death screen, moves the missions and drops the crew count; Revive brings the player back; both refused after game over.
+K9. Host kicks and bans. Done: a kicked player leaves the lobby or game and can join again, a banned one can't; their badge is free again.
+K10. Tests and docs. Done: `npm test` runs the game, meeting, settings, badge and lockout rules without a server; CLAUDE.md, slicing.md, how_to_run.md say that only starting the server needs a terminal.

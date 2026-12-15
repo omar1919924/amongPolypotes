@@ -1,12 +1,15 @@
 // Shared "send" helpers: what the server tells the pages, used by the event handlers
 // (src/sockets.js) and the clock ticker (src/ticker.js). No game rules here.
 
-import { exportPlayers, getHostLobby, getPlayer } from './players.js';
+import { exportPlayers, getHostLobby, getPlayer, getReadyPlayers } from './players.js';
 import {
+  cooldownLeftMs,
   countAliveCrewmates,
   exportGame,
+  getAliveImposterIds,
   getGameState,
-  getImposterId,
+  getImposterIds,
+  maxImposters,
   getMissionsOf,
   getResult,
   missionProgress,
@@ -15,8 +18,10 @@ import { clockView } from './clock.js';
 import { exportMeeting } from './meeting.js';
 import { writeSave } from './save.js';
 import { getHostGameView } from './hostGame.js';
-import { findMission } from './missionCatalog.js';
+import { findMission, getMissionCatalog } from './missionCatalog.js';
 import { getLocation } from './missionCodes.js';
+import { settingsView } from './settings.js';
+import { getBadges } from './badges.js';
 
 // Private "room" per player: every connection with this playerId joins it,
 // so a message sent there reaches that player only (even after a refresh).
@@ -47,6 +52,14 @@ export function sendGameClock(target) {
   target.emit('game_clock', clockView());
 }
 
+// J2/K7: after a pause (meeting or host), each imposter's frozen kill countdown starts again.
+export function sendKillCooldowns(io) {
+  for (const imposterId of getAliveImposterIds()) {
+    const cooldown = cooldownLeftMs(imposterId);
+    if (cooldown > 0) io.to(playerRoom(imposterId)).emit('kill_cooldown', { cooldownLeftMs: cooldown });
+  }
+}
+
 // I4: the player's own missions, with what the phone needs to show them:
 // [{ id, title, major, location, done }]. `target` is a socket or a player room.
 export function sendMyMissions(target, playerId) {
@@ -56,6 +69,11 @@ export function sendMyMissions(target, playerId) {
 export function missionInfo(id, done = false) {
   const mission = findMission(id);
   return { id, title: mission?.title ?? id, major: mission?.major ?? '', location: getLocation(id), done };
+}
+
+// I8: the host's mission list: [{ id, major, title, location }]. `target` is one host socket, or the hosts room.
+export function sendHostMissions(target) {
+  target.emit('host_missions', getMissionCatalog().map((m) => ({ ...m, location: getLocation(m.id) })));
 }
 
 // I6: team progress { done, total }. `target` is one socket, or `io` to send to everyone.
@@ -81,12 +99,26 @@ export function announceDeath(io, victimId, added, data = {}) {
   sendMissionProgress(io);
 }
 
+// K2: the game settings form { fields: [{ key, label, min, max, value }], editable } (editable = lobby only).
+export function sendHostSettings(target) {
+  target.emit('host_settings', { fields: settingsView(), editable: getGameState() === 'lobby' });
+}
+
+// K3: how many badges exist { count, editable } (editable = lobby only).
+export function sendHostBadges(target) {
+  target.emit('host_badges', { count: getBadges().length, editable: getGameState() === 'lobby' });
+}
+
 // What the host page shows: the lobby tabs, and during a game the
-// connected / dead / disconnected tabs (host_game is null in the lobby).
+// connected / dead / disconnected tabs (host_game is null in the lobby). Also the settings, whose
+// "editable" flag changes with the game state.
 // `target` is one host socket (right after it logs in), or `io` for every logged-in host page.
 export function sendHostView(target) {
-  target.emit('host_lobby', getHostLobby());
+  // K6: maxImposters = the most the host may ask for with the players who are ready now.
+  target.emit('host_lobby', { ...getHostLobby(), maxImposters: maxImposters(getReadyPlayers().length) });
   target.emit('host_game', getHostGameView());
+  sendHostSettings(target);
+  sendHostBadges(target);
 }
 
 export function broadcastHostView(io) {
@@ -100,7 +132,7 @@ export function endGame(io, result) {
   io.emit('game_over', gameOverInfo());
 }
 
-// H3: the result plus who the imposter was (revealed to everyone at the end).
+// H3: the result plus who the imposters were (revealed to everyone at the end).
 export function gameOverInfo() {
-  return { ...getResult(), imposterName: getPlayer(getImposterId())?.name ?? null };
+  return { ...getResult(), imposterNames: getImposterIds().map((id) => getPlayer(id)?.name).filter(Boolean) };
 }
