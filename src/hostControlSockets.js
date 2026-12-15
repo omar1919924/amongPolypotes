@@ -1,10 +1,18 @@
-// K7/K8: socket side of the host's game controls (rules in src/hostControl.js). Host code required.
+// K7/K8/K9: socket side of the host's game controls (rules in src/hostControl.js). Host code required.
 // The host page names players by badge number (it never gets playerIds).
 
 import { checkHostCode } from './host.js';
-import { addMinutes, hostKillPlayer, hostPause, hostResume, hostRevivePlayer } from './hostControl.js';
+import {
+  addMinutes,
+  banPlayer,
+  hostKillPlayer,
+  hostPause,
+  hostResume,
+  hostRevivePlayer,
+  unbanPlayer,
+} from './hostControl.js';
 import { checkGameOver, isParticipant } from './game.js';
-import { getPlayers } from './players.js';
+import { findPlayerIdByHandle, getPlayers } from './players.js';
 import {
   announceDeath,
   broadcastHostView,
@@ -15,6 +23,7 @@ import {
   sendCrewCount,
   sendGameClock,
   sendKillCooldowns,
+  sendPlayerList,
 } from './emit.js';
 import { sendMeetingButtons } from './meetingSockets.js';
 
@@ -24,6 +33,8 @@ export function registerHostControlHandlers(io, socket) {
   socket.on('host_resume', (data, reply) => handleResume(io, socket, data, reply));
   socket.on('host_kill', (data, reply) => handleKill(io, socket, data, reply));
   socket.on('host_revive', (data, reply) => handleRevive(io, socket, data, reply));
+  socket.on('host_ban', (data, reply) => handleBan(io, socket, data, reply));
+  socket.on('host_unban', (data, reply) => handleUnban(io, socket, data, reply));
 }
 
 // The player in the current game wearing this badge, or undefined.
@@ -84,6 +95,35 @@ function handleRevive(io, socket, data, reply) {
   io.to(playerRoom(player.playerId)).emit('revived');
   sendCrewCount(io);
   finishHostChange(io);
+}
+
+// K9 data = { code, handle } (lobby rows carry a handle, never the playerId): the player is removed and their
+// phone shows "You can't join this game".
+function handleBan(io, socket, data, reply) {
+  let player = null;
+  const ok = apply(socket, data, reply, 'ban', () => {
+    const result = banPlayer(findPlayerIdByHandle(data?.handle));
+    player = result.player ?? null;
+    return result;
+  });
+  if (!ok) return;
+  console.log(`HOST BAN: ${player.name} [${player.playerId}]`);
+  io.to(playerRoom(player.playerId)).emit('banned');
+  sendPlayerList(io);
+  broadcastHostView(io); // also the bans list
+}
+
+// K9 data = { code, id }: that browser may join again.
+function handleUnban(io, socket, data, reply) {
+  let name = '';
+  const ok = apply(socket, data, reply, 'unban', () => {
+    const result = unbanPlayer(data?.id);
+    name = result.name ?? '';
+    return result;
+  });
+  if (!ok) return;
+  console.log(`HOST UNBAN: ${name}`);
+  broadcastHostView(io);
 }
 
 // After a kill / revive: the game may be over (saved again if so); the hosts see the new lists.

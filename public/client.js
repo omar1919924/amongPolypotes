@@ -48,6 +48,7 @@ let myBadge = null; // my badge number once scanned (J3: to find my own vote in 
 let dead = false;
 let gameState = 'lobby';
 let inMeeting = false; // J2: an emergency meeting is on (no scanner, no missions)
+let banned = false; // K9: the host banned this browser (joining is refused until unbanned)
 let hostPaused = false; // K7: the host paused the game (no scanner, no missions, no meeting button)
 
 socket.on('connect', () => socket.emit('ping'));
@@ -229,8 +230,10 @@ initJoinForm((name) => {
   statusEl.textContent = 'Joining…';
   // The server answers whether we got in (e.g. refused if a game is in progress).
   socket.emit('join', name, (res) => {
-    if (res.ok) applyPlayerState(res);
-    else statusEl.textContent = res.error;
+    if (res.ok) {
+      banned = false; // the host unbanned this browser
+      applyPlayerState(res);
+    } else statusEl.textContent = res.error;
   });
 });
 
@@ -240,7 +243,16 @@ initJoinForm((name) => {
 // (its ID was lost) is offered to scan its badge during a game.
 socket.on('game_state', ({ state }) => {
   gameState = state;
-  setRecoverVisible(gameState === 'playing' && !myName);
+  setRecoverVisible(gameState === 'playing' && !myName && !banned);
+});
+
+// K9: the host banned this browser. A page still showing the player reloads to a clean join page (the server
+// sends 'banned' again on connect); the join page then says why. Joining stays refused until the host unbans.
+socket.on('banned', () => {
+  if (myName) return location.reload();
+  banned = true;
+  setRecoverVisible(false);
+  statusEl.textContent = "You can't join this game. Ask the host.";
 });
 
 initRecover(() => {

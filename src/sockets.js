@@ -9,7 +9,6 @@ import {
   findPlayerIdByHandle,
   getPlayer,
   getPlayers,
-  getPublicPlayerList,
   getReadyPlayers,
   isPlayer,
 } from './players.js';
@@ -61,7 +60,9 @@ import {
   sendHostView,
   sendMissionProgress,
   sendMyMissions,
+  sendPlayerList,
 } from './emit.js';
+import { isBanned } from './bans.js';
 
 export function registerSocketHandlers(io) {
   io.on('connection', (socket) => {
@@ -87,6 +88,9 @@ export function registerSocketHandlers(io) {
       markOnline(socket.data.playerId);
       broadcastHostView(io); // G3: the host sees this player as connected
     }
+
+    // K9: a banned browser is told so (its page shows why); joining and badge recovery are refused below.
+    if (bannedSocket(socket)) socket.emit('banned');
 
     // A newly opened page sees the current lobby right away.
     sendPlayerList(socket);
@@ -168,11 +172,6 @@ function partnersOf(playerId) {
     .filter(Boolean);
 }
 
-// `target` is one socket, or `io` to send to everyone.
-function sendPlayerList(target) {
-  target.emit('player_list', getPublicPlayerList());
-}
-
 // Each player gets only their own role. Players who didn't scan a badge sit this game out.
 function sendRoles(io) {
   for (const player of getPlayers()) {
@@ -192,6 +191,7 @@ function handleJoin(io, socket, name, reply) {
   const { playerId } = socket.data;
 
   if (!playerId) return respond({ ok: false, error: 'Missing player ID. Reload the page.' });
+  if (bannedSocket(socket)) return respond({ ok: false, error: BANNED_ERROR });
 
   const check = canJoin(isPlayer(playerId));
   if (!check.ok) {
@@ -410,6 +410,7 @@ function handleRestartGame(io, socket, data, reply) {
 // It only gets the identity once the host accepts (handleApproveRecovery).
 function handleRecoverRequest(io, socket, token, reply) {
   const respond = replier(reply);
+  if (bannedSocket(socket)) return respond({ ok: false, error: BANNED_ERROR });
   const result = requestRecovery(token, socket.id);
   if (!result.ok) {
     console.log(`recovery refused (${result.error}) for socket ${socket.id}`);
@@ -439,6 +440,12 @@ function handleApproveRecovery(io, socket, data, reply) {
   io.to(result.socketId).emit('recovered', { playerId: result.newId });
   saveGame();
   respond({ ok: true, message: `${result.player.name} is back in the game` });
+}
+
+// K9: checked live, so an unban works without reloading the page.
+const BANNED_ERROR = "You can't join this game. Ask the host.";
+function bannedSocket(socket) {
+  return isBanned({ deviceKey: socket.data.deviceKey, playerId: socket.data.playerId });
 }
 
 function handleDisconnect(io, socket) {

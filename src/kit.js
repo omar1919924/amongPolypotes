@@ -1,5 +1,5 @@
 // K4: the backup "kit": everything printed or chosen that can't be made again by restarting the server
-// (badge codes, mission codes + rooms, game settings). The host downloads it from the host page and can
+// (badge codes, mission codes + rooms, game settings, K9: bans). The host downloads it from the host page and can
 // load it back on a fresh server (or after data/ was lost), so printed badges and codes stay valid.
 // No sockets here. A kit holds the secret tokens: only give it to someone who typed the host code.
 
@@ -8,6 +8,7 @@ import { getMissionCodes, setMissionCodes } from './missionCodes.js';
 import { findMission } from './missionCatalog.js';
 import { checkSettings, exportSettings, updateSettings } from './settings.js';
 import { MAX_LOCATION_LENGTH } from './missionCodes.js';
+import { exportBans, setBans, validateBans } from './bans.js';
 
 const KIT_APP = 'amongPolypotes';
 const KIT_VERSION = 1;
@@ -21,6 +22,7 @@ export function exportKit() {
     badges: getBadges().map(({ number, token }) => ({ number, token })),
     missions: getMissionCodes().map(({ id, token, location }) => ({ id, token, location })),
     settings: exportSettings(),
+    bans: exportBans(),
   };
 }
 
@@ -67,14 +69,18 @@ export function validateKit(kit) {
   const settings = checkSettings(kit.settings ?? {});
   if (!settings.ok) return { ok: false, error: `Backup settings: ${settings.error}` };
 
-  return { ok: true, clean: { badges, missions, settings: kit.settings ?? {} } };
+  const bans = validateBans(kit.bans); // K9 (a backup made before K9 has none)
+  if (!bans) return { ok: false, error: 'The bans in the backup are broken' };
+
+  return { ok: true, clean: { badges, missions, settings: kit.settings ?? {}, bans } };
 }
 
-// Puts a validated kit in place (badges, mission codes, settings). The caller then clears what players
+// Puts a validated kit in place (badges, mission codes, settings, bans). The caller then clears what players
 // hold (their badge may not exist any more) and tells every page.
 export function applyKit(clean) {
   setBadges(clean.badges);
   setMissionCodes(clean.missions);
   updateSettings(clean.settings);
-  return { badges: clean.badges.length, missions: clean.missions.length };
+  setBans(clean.bans);
+  return { badges: clean.badges.length, missions: clean.missions.length, bans: clean.bans.length };
 }

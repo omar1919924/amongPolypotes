@@ -152,6 +152,15 @@ export function importPlayers(list) {
   }
 }
 
+// K9: the host banned this player from the lobby. Their badge is free again (it went with the record).
+// Returns { playerId, name, deviceKey } of who was removed, or null.
+export function removePlayer(playerId) {
+  const i = players.findIndex((p) => p.playerId === playerId);
+  if (i === -1) return null;
+  const [p] = players.splice(i, 1);
+  return { playerId: p.playerId, name: p.name, deviceKey: p.deviceKey };
+}
+
 // H4: the host ended the game. Everyone joins again (and scans a badge again) for the next one.
 export function clearPlayers() {
   players.length = 0;

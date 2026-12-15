@@ -47,6 +47,11 @@
     .player-list .row-kill { --btn-color: var(--term-danger); }
     .player-list .row-revive { --btn-color: var(--term-fg); }
     .player-list .row-accept + .row-kill { margin-left: 0; }
+    .player-list .row-ban { --btn-color: var(--term-danger); }
+    /* K9: banned players panel */
+    #ban-list { list-style: none; padding: 0; }
+    #ban-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4em 1.2em; justify-content: space-between; }
+    #ban-list button { font-size: 22px; }
 
     .commands > #start-btn { font-size: 40px; }
 
@@ -256,7 +261,7 @@
         <!-- K4: download / restore the badge codes, mission codes and settings -->
         <details id="backup-admin" class="admin-panel">
           <summary>Backup &amp; restore</summary>
-          <p class="panel-hint">The backup file holds your badge codes, mission codes with their rooms, and the settings. Keep it safe: it is the only way to get the same printed badges back if this computer loses its data.</p>
+          <p class="panel-hint">The backup file holds your badge codes, mission codes with their rooms, the settings and the banned players. Keep it safe: it is the only way to get the same printed badges back if this computer loses its data.</p>
           <div class="panel-actions"><button id="kit-download" type="button">Download backup</button></div>
           <form id="kit-restore-form" class="panel-actions">
             <input id="kit-file" type="file" accept=".json,application/json" required aria-label="Backup file">
@@ -264,6 +269,13 @@
             <button type="submit">Restore backup</button>
           </form>
           <p class="panel-hint" id="kit-hint">Restoring replaces the badges: players scan their badge again.</p>
+        </details>
+
+        <!-- K9: banned players (Ban buttons are on the lobby rows) -->
+        <details id="bans-admin" class="admin-panel">
+          <summary>Banned players (<span id="count-bans">0</span>)</summary>
+          <p class="panel-hint">A ban blocks that browser, even after End game or a restart. Another browser or a private window gets around it: just don't hand that person a badge (no badge = spectator).</p>
+          <ul id="ban-list"></ul>
         </details>
 
         <!-- K2: game length, kill cooldown and meeting times (lobby only) -->

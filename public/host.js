@@ -10,6 +10,7 @@ import { renderHostSettings } from './hostSettings.js';
 import { initHostAdmin, renderHostBadges } from './hostAdmin.js';
 import { keepScreenOn } from './wakeLock.js';
 import { initHostControl, renderHostControl } from './hostControl.js';
+import { renderHostBans } from './hostBans.js';
 
 const CODE_KEY = 'hostCode';
 
@@ -32,7 +33,23 @@ const gameView = document.getElementById('game-view');
 
 initTabs(lobbyView);
 initTabs(gameView);
-socket.on('host_lobby', renderHostLobby);
+socket.on('host_lobby', (lobby) => renderHostLobby(lobby, banPlayer));
+
+// K9: ban a player from the lobby; the "Banned players" panel lists them with Unban.
+socket.on('host_bans', (bans) => renderHostBans(bans, unbanPlayer));
+
+function banPlayer({ name, handle }) {
+  if (!confirm(`Ban ${name}? They leave the lobby, their badge is free again, and this browser can't join until you unban it.`)) return;
+  socket.emit('host_ban', { code: hostCode, handle }, (res) => {
+    statusEl.textContent = res.ok ? `${name} is banned (see "Banned players")` : `Refused: ${res.error}`;
+  });
+}
+
+function unbanPlayer({ id, name }) {
+  socket.emit('host_unban', { code: hostCode, id }, (res) => {
+    statusEl.textContent = res.ok ? `${name} is unbanned: they can join again` : `Refused: ${res.error}`;
+  });
+}
 
 // null in the lobby; during a game { connected, dead, disconnected }.
 socket.on('host_game', (game) => {

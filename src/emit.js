@@ -1,7 +1,7 @@
 // Shared "send" helpers: what the server tells the pages, used by the event handlers
 // (src/sockets.js) and the clock ticker (src/ticker.js). No game rules here.
 
-import { exportPlayers, getHostLobby, getPlayer, getReadyPlayers } from './players.js';
+import { exportPlayers, getHostLobby, getPlayer, getPublicPlayerList, getReadyPlayers } from './players.js';
 import {
   cooldownLeftMs,
   countAliveCrewmates,
@@ -22,6 +22,7 @@ import { findMission, getMissionCatalog } from './missionCatalog.js';
 import { getLocation } from './missionCodes.js';
 import { settingsView } from './settings.js';
 import { getBadges } from './badges.js';
+import { listBans } from './bans.js';
 
 // Private "room" per player: every connection with this playerId joins it,
 // so a message sent there reaches that player only (even after a refresh).
@@ -40,6 +41,11 @@ export function saveGame() {
   } catch (err) {
     console.error('Could not save the game:', err.message);
   }
+}
+
+// The public player list (names only). `target` is one socket, or `io` to send to everyone.
+export function sendPlayerList(target) {
+  target.emit('player_list', getPublicPlayerList());
 }
 
 // H1: { alive, total } crewmates. `target` is one socket, or `io` to send to everyone.
@@ -109,6 +115,11 @@ export function sendHostBadges(target) {
   target.emit('host_badges', { count: getBadges().length, editable: getGameState() === 'lobby' });
 }
 
+// K9: the banned players [{ id, name, at }] (never their keys).
+export function sendHostBans(target) {
+  target.emit('host_bans', listBans());
+}
+
 // What the host page shows: the lobby tabs, and during a game the
 // connected / dead / disconnected tabs (host_game is null in the lobby). Also the settings, whose
 // "editable" flag changes with the game state.
@@ -119,6 +130,7 @@ export function sendHostView(target) {
   target.emit('host_game', getHostGameView());
   sendHostSettings(target);
   sendHostBadges(target);
+  sendHostBans(target);
 }
 
 export function broadcastHostView(io) {

@@ -1,10 +1,13 @@
 // K7: the host's controls over a running game: give more time, pause and resume. K8: kill and revive.
+// K9: ban / unban (lobby).
 // No sockets here, so it can be tested with plain node (the socket side is src/hostControlSockets.js).
 // A host pause works like an emergency meeting for the game (src/game.js: clock stopped, no kills,
 // no missions, kill cooldowns frozen), but there is no vote and only the host can end it.
 
 import { getGameState, getPauseReason, hostKill, pauseGame, resumeGame, revive } from './game.js';
 import { addTime } from './clock.js';
+import { removePlayer } from './players.js';
+import { ban, unban } from './bans.js';
 
 export const MAX_ADD_MINUTES = 30;
 
@@ -53,4 +56,20 @@ export function hostKillPlayer(playerId) {
 
 export function hostRevivePlayer(playerId) {
   return getPauseReason() === 'meeting' ? MEETING_REFUSAL : revive(playerId);
+}
+
+// K9: the host bans a player from the lobby (during a game: Kill instead). The player is removed (their badge
+// is free again) and their browser can't join again until unbanned. Returns { ok: true, player } or { ok: false, error }.
+export function banPlayer(playerId) {
+  if (getGameState() !== 'lobby') return { ok: false, error: 'Players can only be banned in the lobby (use Kill during a game)' };
+  const player = playerId ? removePlayer(playerId) : null;
+  if (!player) return { ok: false, error: 'This player is no longer in the lobby' };
+  const banned = ban(player);
+  if (!banned.ok) return banned;
+  return { ok: true, player };
+}
+
+// K9: any time (the browser can join again from the next lobby). Returns { ok: true, name } or { ok: false, error }.
+export function unbanPlayer(id) {
+  return unban(id);
 }
