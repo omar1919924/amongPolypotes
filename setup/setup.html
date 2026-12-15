@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>amongPolypotes — Setup</title>
+  <link rel="stylesheet" href="/crt.css">
+  <style>
+    /* L2: setup page layout on top of the CRT kit (public/crt.css). */
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 28px 16px;
+      box-sizing: border-box;
+      background: radial-gradient(ellipse at 50% 30%, var(--desk-light), var(--desk) 70%);
+    }
+    .monitor-screen { display: flex; flex-direction: column; }
+    h1 { margin-bottom: 0.2em; }
+    .intro { margin-top: 0; }
+    a { color: var(--term-amber); }
+
+    #setup-form { display: flex; flex-direction: column; gap: 1.1em; max-width: 640px; }
+    #setup-form label { display: flex; flex-direction: column; gap: 0.3em; }
+    #setup-form .term-field { width: 100%; }
+    .hint { color: var(--term-fg-dim); font-size: 0.85em; }
+    .form-actions { display: flex; gap: 1em; flex-wrap: wrap; }
+
+    #ready { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+    #public-url { font-size: 1.4em; word-break: break-all; color: var(--term-amber); }
+    #join-qr { background: #fff; padding: 10px; width: 260px; height: 260px; box-sizing: border-box; }
+    #join-qr svg { width: 100%; height: 100%; display: block; }
+    .qr-caption { text-align: center; margin: 0.4em 0 0; }
+    .links { display: flex; gap: 0.6em 1em; flex-wrap: wrap; align-items: center; }
+    .links a { font-size: 1.1em; }
+
+    #status { min-height: 1.4em; }
+    .monitor-screen > .term-log { margin-top: auto; }
+
+    @media (max-width: 700px) {
+      #ready { grid-template-columns: 1fr; }
+      #join-qr { margin: 0 auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="monitor">
+    <main class="monitor-screen crt term">
+      <h1>Setup</h1>
+      <p class="intro">Get a public link for the phones, and choose the host code. Only this computer can open this page.</p>
+
+      <p id="status" role="status"></p>
+
+      <!-- Shown once the link works -->
+      <section id="ready" hidden>
+        <div>
+          <h2>Players join here</h2>
+          <p id="public-url"></p>
+          <div class="links">
+            <button id="copy-url" type="button">Copy link</button>
+            <a id="host-local" href="/host" target="_blank">Open the host page</a>
+            <span class="hint">(on a phone: <span id="host-public"></span>)</span>
+          </div>
+          <p class="hint">Players scan the QR code (or open the link) on their phone. Free ngrok links show a
+            warning page the first time on each phone: tap <b>Visit Site</b>.</p>
+          <p class="hint">Badges and mission codes are printed from the host page.</p>
+        </div>
+        <div>
+          <div id="join-qr"></div>
+          <p class="qr-caption">Scan to join</p>
+        </div>
+      </section>
+
+      <button id="edit-btn" type="button" hidden>Change settings</button>
+
+      <form id="setup-form" hidden>
+        <label>
+          <span>ngrok token <span id="token-saved" class="hint"></span></span>
+          <span class="term-field"><input id="ngrok-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your ngrok token"></span>
+          <span class="hint">Free: make an account at <a href="https://dashboard.ngrok.com/signup" target="_blank" rel="noopener">ngrok.com</a>,
+            then copy the token from <a href="https://dashboard.ngrok.com/get-started/your-authtoken" target="_blank" rel="noopener">Your Authtoken</a>.</span>
+        </label>
+        <label>
+          <span>Fixed ngrok domain (optional)</span>
+          <span class="term-field"><input id="ngrok-domain" autocomplete="off" spellcheck="false" placeholder="my-name.ngrok-free.app"></span>
+          <span class="hint">Without it the link changes every time the game starts. Free accounts get one fixed domain:
+            copy it from <a href="https://dashboard.ngrok.com/domains" target="_blank" rel="noopener">Domains</a>.</span>
+        </label>
+        <label>
+          <span>Host code <span id="code-saved" class="hint"></span></span>
+          <span class="term-field"><input id="host-code" type="password" autocomplete="new-password" spellcheck="false" placeholder="Choose a host code"></span>
+          <span class="hint">4 to 32 characters. The host types it on the host page to start and control the game.</span>
+        </label>
+        <div class="form-actions">
+          <button id="save-btn" type="submit">Save and get the link</button>
+          <button id="cancel-btn" type="button" hidden>Cancel</button>
+        </div>
+      </form>
+
+      <div class="term-log"><p id="log"></p></div>
+    </main>
+    <div class="monitor-foot" aria-hidden="true">
+      <span class="monitor-brand">Polytron PM-80</span>
+      <span class="monitor-led">Power</span>
+    </div>
+  </div>
+
+  <script type="module" src="/setup/setup.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+node_modules
+data
+.git
+.claude
+*.log
+.env
+start.bat
+stop.bat
+start.command
+stop.command

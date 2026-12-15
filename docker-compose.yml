@@ -1,0 +1,17 @@
+# L1: double-click start.bat (Windows) or start.command (Mac) instead of typing this.
+services:
+  game:
+    build: .
+    ports:
+      # Only this computer reaches the game directly; players come in through the ngrok link
+      # (opened by the server itself, see the /setup page).
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # Badges, mission codes, the saved game, settings, bans and the setup stay in ./data on this
+      # computer: a rebuild keeps them, and printed badges stay valid.
+      - ./data:/app/data
+    environment:
+      # The port above is bound to 127.0.0.1, so /setup may trust direct requests (Docker changes
+      # their address; requests through ngrok are still refused).
+      SETUP_LOCAL_PORT: "1"
+    restart: unless-stopped

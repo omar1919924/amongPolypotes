@@ -12,6 +12,7 @@
     "missions-qr": "node scripts/make-mission-qr.js"
   },
   "dependencies": {
+    "@ngrok/ngrok": "^1.8.1",
     "express": "^5.3.0",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",

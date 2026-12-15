@@ -82,3 +82,9 @@ K7. Host adds time and pauses. Done: +1 / +5 min moves every clock; Pause freeze
 K8. Host kills and revives. Done: a host kill shows the death screen, moves the missions and drops the crew count; Revive brings the player back; both refused after game over.
 K9. Host bans (lobby only; during a game the host uses Kill, K8). Done: a banned player leaves the lobby, their badge is free again, and that browser can't join again (also after End game and a restart) until the host unbans it from the "Banned players" panel; bans are in the backup file.
 K10. Tests and docs. Done: `npm test` runs the game, meeting, settings, badge and lockout rules without a server; CLAUDE.md, slicing.md, how_to_run.md say that only starting the server needs a terminal.
+
+Phase L: launch without a terminal (Docker + setup page)
+
+L1. Docker + launchers. Done: double-clicking `start.bat` (Windows) / `start.command` (Mac) builds and starts the game in Docker and opens `http://localhost:3000/setup`; badges and the saved game survive a rebuild; `stop.bat` / `stop.command` stop it.
+L2. Setup page + built-in ngrok tunnel + host code. Done: on `/setup`, pasting an ngrok token and choosing a host code shows a working `https://…` link and a join QR; a phone on 4G plays through it; the host page logs in with the chosen code; after a restart the tunnel and code come back by themselves; `/setup` is refused through the ngrok link.
+L3. Docs. Done: `how_to_run.md` takes a newcomer from "install Docker Desktop" to a started game with no command typed; CLAUDE.md describes L1–L2.

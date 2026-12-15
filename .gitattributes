@@ -1,0 +1,3 @@
+# Windows launchers need CRLF, the Mac ones LF.
+*.bat text eol=crlf
+*.command text eol=lf
