@@ -8,3 +8,6 @@ start.bat
 stop.bat
 start.command
 stop.command
+
+# Real settings (ngrok token, host code) stay out of the image
+**/setup.json
